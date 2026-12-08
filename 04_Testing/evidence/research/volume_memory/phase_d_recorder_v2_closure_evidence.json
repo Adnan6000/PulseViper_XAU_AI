@@ -1,0 +1,78 @@
+{
+  "schema": "PV_PHASE_D_CLOSURE_EVIDENCE_V1",
+  "recorded_at_utc": "2026-12-08T15:48:00Z",
+  "branch": "feature/quantum-brain-v2",
+  "verified_recorder_commit": "45e5742d5532743ee8c2e9a78de6165948fbe2c8",
+  "recorder_program_type": "MQL5 Indicator",
+  "recorder_repository_path": "03_MT5/Indicators/PulseViper_Volume_Memory_Recorder_V2.mq5",
+  "trading_or_order_calls_present": false,
+  "compilation": {
+    "compiler": "MetaEditor64.exe",
+    "errors": 0,
+    "warnings": 0,
+    "elapsed_ms": 3303,
+    "cpu": "X64 Regular",
+    "source_sha256": "643eee49ad3c2411888cf1f73dad5effcb94c860a7e88b0cdcddceb0544b2389",
+    "ex5_sha256": "6868a2edb8d3bb2b4f2c601b4d9fd0e831e1a41ae8ce1063f906c1c809a17fd8",
+    "ex5_size_bytes": 48360
+  },
+  "runtime_verification": {
+    "dataset_id": "PV_V2_DIAG_XAUUSD_PERIOD_M1_AD55588C",
+    "dataset_classification": "COLLECTION_ONLY_DIAGNOSTIC",
+    "training_authorized": false,
+    "config_id": "OHLC_V4_PERIOD_M1_B120_N64_C1_S1_D100_UNIX_UTC",
+    "config_fingerprint": "e78cd63a110650844808581d8118173565af917ad85e561166c04bac365df296",
+    "csv_columns": 31,
+    "smoke_test": {
+      "session_id": "20261208T154054Z_2600",
+      "csv_rows_at_check": 67,
+      "csv_size_t0_bytes": 144072,
+      "csv_size_t1_after_3_5s_bytes": 150807,
+      "calc_duration_us_min": 33,
+      "calc_duration_us_median": 48.0,
+      "calc_duration_us_max": 316,
+      "python_basis_policy": "UNIX_UTC",
+      "recorder_vs_python_drift_s": 1.123
+    },
+    "restart_verification": {
+      "session_1": {
+        "session_id": "20261208T154054Z_2600",
+        "startup_utc": "2026-12-08T15:40:54Z",
+        "rows_in_csv": 189,
+        "stats_accepted_snapshots": 189,
+        "stats_rejected_snapshots": 0,
+        "last_committed_tick_msc": 1796744641410
+      },
+      "session_2": {
+        "session_id": "20261208T154454Z_3431",
+        "startup_utc": "2026-12-08T15:44:54Z",
+        "rows_in_csv": 44,
+        "stats_accepted_snapshots": 40,
+        "stats_rejected_snapshots": 0,
+        "last_committed_tick_msc": 1796744732191
+      },
+      "total_v2_rows": 233,
+      "last_csv_tick_msc": 1796744736305,
+      "watermark_tick_msc": 1796744736305,
+      "watermark_matches_tail": true,
+      "monotonic_no_duplicates": true,
+      "lock_released_and_reacquired": true,
+      "lock_active": true
+    }
+  },
+  "static_analysis_and_tests": {
+    "pyright_errors": 0,
+    "pyright_warnings": 0,
+    "focused_pytest_passed": 33,
+    "focused_pytest_failed": 0
+  },
+  "protected_artifacts_unchanged": {
+    "03_MT5/Indicators/PulseViper_Volume_Memory_Recorder.mq5": "4659ecd56258073648b145b7d9d4ca9765575d9b64f9a6d31cd59daf9e446a4e",
+    "04_Testing/evidence/research/portable_331/remediation/xauusd_gate_15d_c_b2d_g7_g_b_one_shot_sealed_test_evaluation.json": "df6de696e413ade5a1a6cf52bd6ec4c290a46895d97c1fff2c30e9e7e6e09e0b",
+    "04_Testing/evidence/research/portable_331/remediation/xauusd_gate_15d_c_b2d_g7_h_e_b_r2_first_genuine_r03_capture_recovery.json": "590ec301c8464b19a2a98ecad60e228b192af5f2fecfc50b5b6f2e2dc6c9db0e",
+    "01_Data/VolumeMemory/StableMemoryV2/checkpoints/edf7bf0458347d71/models.joblib": "460ea436617de81ac6215b0f3c0f2b34cbe2c96985e35a5becf3f337cbff53bb",
+    "01_Data/VolumeMemory/StableMemoryV2/checkpoints/edf7bf0458347d71/metadata.json": "f1a3d8f0b99889109d395f43255572cba6ddd48ddcb282554b08997663fa78a0"
+  },
+  "live_authorized": false,
+  "execution_authorized": false
+}

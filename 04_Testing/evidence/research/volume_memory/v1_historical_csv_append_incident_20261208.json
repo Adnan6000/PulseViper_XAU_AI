@@ -1,0 +1,38 @@
+{
+  "schema": "PV_VOLUME_MEMORY_INCIDENT_RECORD_V1",
+  "incident_id": "V1_CSV_ACCIDENTAL_ATTACHMENT_20261208",
+  "recorded_at_utc": "2026-12-08T15:48:00Z",
+  "append_only": true,
+  "file_path_common_relative": "PulseViper/VolumeMemory/XAUUSD_PERIOD_M1_observations.csv",
+  "dataset_id": "PV_V1_XAUUSD_PERIOD_M1",
+  "classification": "HISTORICAL_EVIDENCE_ONLY",
+  "training_authorized": false,
+  "calibration_authorized": false,
+  "validation_authorized": false,
+  "event_window_local": {
+    "started_at": "2026-12-08 20:35:52.142",
+    "stopped_at": "2026-12-08 20:39:45.351",
+    "deinit_reason": 1,
+    "root_cause": "V1 indicator PulseViper_Volume_Memory_Recorder was briefly attached instead of V2 during isolated chart setup, then detached."
+  },
+  "baseline": {
+    "rows": 54162,
+    "size_bytes": 118087538,
+    "sha256": "842d1e9380fc171f83fd666f41e86cf4ddfc7c23bdbd00024e42c6531ca3906f"
+  },
+  "appended": {
+    "rows": 233,
+    "bytes": 498759
+  },
+  "current": {
+    "rows": 54395,
+    "size_bytes": 118586297,
+    "full_file_sha256": "053a195d2d3ad40928ae7320ffd047f4da87d5ad25b57ff46aad1c87e3e94431"
+  },
+  "prefix_verification": {
+    "verified_prefix_bytes": 118087538,
+    "observed_prefix_sha256": "842d1e9380fc171f83fd666f41e86cf4ddfc7c23bdbd00024e42c6531ca3906f",
+    "status": "EXACT_MATCH"
+  },
+  "remediation_action": "File left untouched (no truncation, overwrite, or deletion); original V1 baseline registry record preserved unchanged."
+}
