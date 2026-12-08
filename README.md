@@ -59,9 +59,9 @@ The next engineering gate is V10.2 static analysis, focused tests, continuous br
 - **G7 remediation registry:** exactly 6 candidates frozen under G7-E; no post-result candidate replacement is allowed in that experiment.
 - **G7-F-B:** six remediation candidates evaluated using the authorized TRAIN + VALIDATION remediation boundary.
 - **G7-F-C:** remediation winner frozen as `R03_FLAT_EXTRA_TREES_SMOOTH`.
-- **G7-G-B:** one-shot sealed TEST for R03 completed and confirmed; TEST rerun is permanently blocked.
+- **G7-G-B:** one-shot sealed TEST for R03 completed and confirmed (`SEALED_TEST_CONFIRMED` on classification thresholds relative to C04, NOT profitability; directional macro-F1 = `0.3097`, below uniform random `0.3333`; `pnl_evaluated = false`); TEST rerun is permanently blocked.
 - **G7-H:** R03 prospective forward-validation contract, train-only artifact, runtime binding, outcome maturation, collection controller, and first-capture recovery lanes are frozen.
-- **Current R03 forward collection:** no genuine R03 observation has yet been persisted; first capture is currently blocked by an unresolved unique timestamp-basis condition.
+- **Current R03 forward collection:** R2 recovery passed on `2026-10-05` (`1` anchor and `1` observation persisted, `0` matured outcomes; `pnl_evaluated = false`). The earlier weekend `TIMESTAMP_BASIS_NOT_UNIQUELY_PROVEN` block is resolved and preserved in historical evidence.
 - **Live trading / execution:** NOT AUTHORIZED (`live_authorized = false`, `execution_authorized = false`)
 
 ## Tech Stack
@@ -120,14 +120,14 @@ PulseViper XAU AI
 
 A research-first, safety-gated Python trading system for **canonical XAUUSD research and broker-agnostic multi-broker deployment**, with controlled real-money live trading as the eventual production objective.
 
-> **Current status:** R03 remediation winner frozen; sealed TEST confirmed; prospective R03 forward-validation lane is active but the first genuine capture is currently blocked by an unresolved timestamp-basis proof condition.
+> **Current status:** R03 remediation winner frozen; sealed TEST passed classification thresholds only (NOT profitability — directional macro-F1 = `0.3097`, below random `0.3333`; no P&L evaluated); R2 forward capture recovery PASSED on `2026-10-05` (1 pending observation, 0 matured outcomes).
 > **Latest engineering/protocol HEAD before this documentation synchronization:** `c5ec7069a4dff846d663bee05c862f38f9e8b891`
 > **Historical C04 baseline:** `C04_FLAT_EXTRA_TREES_CONSTRAINED` remains preserved as the original frozen control lineage.
 > **Current remediation winner:** `R03_FLAT_EXTRA_TREES_SMOOTH`
 > **Feature contract:** 331 ordered portable features
-> **Sealed TEST:** G7-G-B one-shot confirmation PASSED; rerun prohibited
+> **Sealed TEST:** G7-G-B one-shot confirmation PASSED classification thresholds only (NOT profitability; directional macro-F1 = `0.3097` vs `0.3333` random; `pnl_evaluated = false`); rerun prohibited
 > **R03 forward contract:** minimum 60 matured outcomes across at least 5 distinct UTC observation dates
-> **Current R03 capture state:** 0 observations, 0 anchors, 0 matured outcomes; first capture blocked by `TIMESTAMP_BASIS_NOT_UNIQUELY_PROVEN`
+> **Current R03 capture state:** 1 observation, 1 anchor, 0 matured outcomes (R2 recovery PASSED on `2026-10-05`; earlier weekend `TIMESTAMP_BASIS_NOT_UNIQUELY_PROVEN` block resolved; `pnl_evaluated = false`)
 > **Live trading / execution:** NOT AUTHORIZED (`live_authorized = false`, `execution_authorized = false`)
 
 Table of Contents
@@ -261,9 +261,9 @@ Current status:
 
 ```text
 R03 winner = R03_FLAT_EXTRA_TREES_SMOOTH
-R03 sealed TEST = SEALED_TEST_CONFIRMED
-R03 forward observations = 0
-R03 forward anchors = 0
+R03 sealed TEST = SEALED_TEST_CONFIRMED (classification thresholds only, NOT profitability; directional macro-F1 = 0.3097 < 0.3333 random)
+R03 forward observations = 1
+R03 forward anchors = 1
 R03 matured outcomes = 0
 R03 formal forward evaluation = false
 R03 formal PnL evaluation = false
@@ -271,7 +271,7 @@ live_authorized = false
 execution_authorized = false
 ```
 
-The first genuine R03 capture remains blocked by `TIMESTAMP_BASIS_NOT_UNIQUELY_PROVEN`. This is a preserved scientific/safety block; the timestamp check must not be weakened.
+The earlier `TIMESTAMP_BASIS_NOT_UNIQUELY_PROVEN` failure (from a stale weekend quote attempt) was resolved when R2 recovery passed on `2026-10-05` (`1` anchor and `1` pending observation persisted; `pnl_evaluated = false`). The historical blocked attempt remains preserved in evidence and timestamp validation remains strictly enforced. Note also that R03's sealed TEST passed classification thresholds relative to C04 only — directional macro-F1 is `0.3097` (below uniform random `0.3333`) and no P&L or profitability was evaluated.
 
 Historical C04 remains useful as the control/baseline lineage and must not be silently relabeled as the current production model.
 
@@ -349,15 +349,15 @@ Gate 15D-C-B2A: Prospective Outcome Anchor Authority V1 (COMPLETE)
 ↓  
 Gate 15D-C-B2B/C: Maturer V2 & Outcome Ledger V2 (COMPLETE)  
 ↓  
-R03 prospective validation lane: **ACTIVE / BLOCKED AT FIRST CAPTURE**
+R03 prospective validation lane: **ACTIVE / FIRST CAPTURE RECOVERED (2026-10-05)**
 
 ```text
-R03 observations = 0
-R03 anchors = 0
+R03 observations = 1
+R03 anchors = 1
 R03 matured outcomes = 0
 ```
 
-The first genuine R03 capture and recovery attempts are blocked by `TIMESTAMP_BASIS_NOT_UNIQUELY_PROVEN` (`raw_tick=1790985539`, `candidate_count=0`). Gate 15E-style matured evaluation has not started for R03.
+R2 recovery passed on `2026-10-05`, resolving the earlier weekend `TIMESTAMP_BASIS_NOT_UNIQUELY_PROVEN` block (`raw_tick=1790985539`, `candidate_count=0`, preserved as historical blocked evidence). One genuine observation is currently pending maturation, and no P&L or Gate 15E-style matured performance evaluation has been performed (`pnl_evaluated = false`).
 
 Repository Structure
 ====================
@@ -718,9 +718,7 @@ Immediate active phase:
 ```text
 R03 prospective forward collection
         ↓
-resolve timestamp-basis proof
-        ↓
-genuine anchor-first observation capture
+timestamp-basis proof resolved (R2 recovery PASSED 2026-10-05; 1 anchor-first observation captured)
         ↓
 mature at least 60 outcomes across at least 5 UTC observation dates
         ↓
