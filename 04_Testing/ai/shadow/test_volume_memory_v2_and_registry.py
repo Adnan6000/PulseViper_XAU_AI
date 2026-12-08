@@ -340,12 +340,14 @@ def test_timestamp_precision_clock_jump_and_second_boundary() -> None:
 def test_reconcile_v2_csv_tail_and_watermark_restart_safety(tmp_path: Path) -> None:
     csv_path = tmp_path / "obs_v2.csv"
     wm_path = tmp_path / "obs_v2.watermark"
-    csv_path.write_text(
-        "schema_version,c1,c2,c3,c4,c5,c6,c7,c8,tick_server_msc\n"
-        "PV_MEMORY_V2,a,b,c,d,e,f,g,h,10000\n"
-        "PV_MEMORY_V2,a,b,c,d,e,f,g,h,20000\n",
-        encoding="utf-8",
+    hdr = ",".join(reg.V2_OBSERVATION_COLUMNS)
+    row1 = ",".join(
+        str(_sample_v2_row(10000)[c]) for c in reg.V2_OBSERVATION_COLUMNS
     )
+    row2 = ",".join(
+        str(_sample_v2_row(20000)[c]) for c in reg.V2_OBSERVATION_COLUMNS
+    )
+    csv_path.write_text(f"{hdr}\n{row1}\n{row2}\n", encoding="utf-8")
     wm_path.write_text("10000\n", encoding="utf-8")
 
     # Crash between CSV flush (20000) and watermark update (10000) advances watermark.
@@ -360,6 +362,17 @@ def test_reconcile_v2_csv_tail_and_watermark_restart_safety(tmp_path: Path) -> N
     # Corrupt watermark fails closed.
     wm_path.write_text("NOT_A_NUMBER\n", encoding="utf-8")
     with pytest.raises(reg.RecorderContractError, match="CORRUPT_WATERMARK"):
+        reg.reconcile_v2_csv_tail_and_watermark(csv_path, wm_path)
+
+    # Incomplete final record lacking newline fails closed.
+    wm_path.write_text("20000\n", encoding="utf-8")
+    csv_path.write_text(f"{hdr}\n{row1}\n{row2}", encoding="utf-8")
+    with pytest.raises(reg.RecorderContractError, match="INCOMPLETE_FINAL_CSV_RECORD"):
+        reg.reconcile_v2_csv_tail_and_watermark(csv_path, wm_path)
+
+    # Short-column tail (< 31 cols) fails closed.
+    csv_path.write_text(f"{hdr}\nPV_MEMORY_V2,short,row\n", encoding="utf-8")
+    with pytest.raises(reg.RecorderContractError, match="CORRUPT_CSV_TAIL_COLUMN_COUNT"):
         reg.reconcile_v2_csv_tail_and_watermark(csv_path, wm_path)
 
 

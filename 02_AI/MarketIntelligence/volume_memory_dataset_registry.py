@@ -389,13 +389,24 @@ def reconcile_v2_csv_tail_and_watermark(csv_path: Path, watermark_path: Path) ->
 
     tail_tick = -1
     if csv_path.is_file() and csv_path.stat().st_size > 0:
-        lines = [ln.strip() for ln in csv_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+        raw_bytes = csv_path.read_bytes()
+        if not raw_bytes.endswith((b"\n", b"\r")):
+            raise RecorderContractError(f"INCOMPLETE_FINAL_CSV_RECORD:{csv_path}")
+        lines = [ln.strip() for ln in raw_bytes.decode("utf-8").splitlines() if ln.strip()]
         if len(lines) > 1:
             last_cols = lines[-1].split(",")
-            if len(last_cols) < 10 or not last_cols[9].strip().isdigit():
+            if len(last_cols) != len(V2_OBSERVATION_COLUMNS):
+                raise RecorderContractError(
+                    f"CORRUPT_CSV_TAIL_COLUMN_COUNT:expected={len(V2_OBSERVATION_COLUMNS)}:actual={len(last_cols)}"
+                )
+            if last_cols[0] != "PV_MEMORY_V2" or not last_cols[9].strip().isdigit():
                 raise RecorderContractError(f"CORRUPT_CSV_TAIL:{csv_path}")
             tail_tick = int(last_cols[9].strip())
 
+    if wm_tick > 0 and tail_tick <= 0:
+        raise RecorderContractError(
+            f"WATERMARK_WITHOUT_CSV_DATA:wm={wm_tick}"
+        )
     if wm_tick > 0 and tail_tick > 0 and wm_tick > tail_tick:
         raise RecorderContractError(
             f"WATERMARK_AHEAD_OF_CSV_TAIL:wm={wm_tick}:tail={tail_tick}"
@@ -404,6 +415,71 @@ def reconcile_v2_csv_tail_and_watermark(csv_path: Path, watermark_path: Path) ->
     if tail_tick > wm_tick and tail_tick > 0:
         watermark_path.write_text(f"{tail_tick}\n", encoding="utf-8")
     return reconciled
+
+
+def verify_v2_runtime_session(
+    *,
+    session_dir: Path,
+    csv_path: Path,
+    source_path: Path,
+    ex5_path: Path,
+) -> dict[str, Any]:
+    """Verify live V2 recorder session manifest, 31-col CSV invariants, and hashes."""
+    import csv as csv_mod
+
+    manifest_path = session_dir / "manifest.json"
+    if not manifest_path.is_file() or not csv_path.is_file():
+        raise RecorderContractError("V2_RUNTIME_SESSION_FILES_MISSING")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    validate_v2_session_manifest(manifest)
+
+    actual_source_sha = _sha256_file(source_path)
+    actual_ex5_sha = _sha256_file(ex5_path)
+    config_fp = compute_recorder_config_fingerprint(manifest)
+
+    last_tick = -1
+    durations_us: list[int] = []
+    row_count = 0
+    with csv_path.open("r", encoding="utf-8", newline="") as handle:
+        reader = csv_mod.DictReader(handle)
+        if reader.fieldnames is None or tuple(reader.fieldnames) != V2_OBSERVATION_COLUMNS:
+            raise RecorderContractError(
+                f"V2_CSV_HEADER_MISMATCH:actual={reader.fieldnames}"
+            )
+        for row in reader:
+            if None in row or len(row) != len(V2_OBSERVATION_COLUMNS):
+                raise RecorderContractError("V2_CSV_ROW_COLUMN_COUNT_MISMATCH")
+            last_tick = validate_v2_observation_row(
+                row,
+                manifest=manifest,
+                last_committed_tick_msc=last_tick,
+                max_capture_duration_ms=int(manifest["max_capture_duration_ms"]),
+            )
+            validate_quote_freshness_and_geometry(
+                tick_time_msc=int(row["tick_server_msc"]),
+                now_utc_msc=int(row["feature_available_utc_msc"]),
+                bid=float(row["bid"]),
+                ask=float(row["ask"]),
+            )
+            durations_us.append(int(row["calc_duration_us"]))
+            row_count += 1
+
+    stats_path = session_dir / "stats.json"
+    stats = json.loads(stats_path.read_text(encoding="utf-8")) if stats_path.is_file() else {}
+
+    return {
+        "session_id": manifest["session_id"],
+        "dataset_id": manifest["dataset_id"],
+        "config_fingerprint": config_fp,
+        "source_sha256": actual_source_sha,
+        "ex5_sha256": actual_ex5_sha,
+        "csv_rows": row_count,
+        "last_tick_msc": last_tick,
+        "calc_duration_us_min": min(durations_us) if durations_us else None,
+        "calc_duration_us_median": float(np.median(durations_us)) if durations_us else None,
+        "calc_duration_us_max": max(durations_us) if durations_us else None,
+        "stats": stats,
+    }
 
 
 def _sha256_file(path: Path) -> str:

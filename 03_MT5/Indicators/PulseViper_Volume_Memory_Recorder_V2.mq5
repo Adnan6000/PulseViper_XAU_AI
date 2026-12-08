@@ -18,6 +18,7 @@ input int InpMaxCaptureDurationMs = 100;
 input int InpMaxTickAgeSeconds = 180;
 input int InpMaxFutureSkewSeconds = 5;
 input string InpTimestampAuthority = "UNIX_UTC";
+input string InpDatasetNamespace = "V2_DIAG";
 input string InpSourceSha256 = "UNSET_VERIFY_OFFLINE";
 
 #define MAX_BINS 128
@@ -33,12 +34,20 @@ string g_baseDir = "PulseViper\\VolumeMemory\\V2";
 string g_filename = "";
 string g_lockFilename = "";
 string g_watermarkFilename = "";
+string g_configFilename = "";
 string g_manifestFilename = "";
+string g_statsFilename = "";
 string g_sessionId = "";
 string g_datasetId = "";
 string g_configId = "";
 long g_lastCommittedTickMsc = -1;
 int g_rows = 0;
+int g_rowsRejected = 0;
+int g_rejectDuplicate = 0;
+int g_rejectFreshness = 0;
+int g_rejectHistory = 0;
+int g_rejectSlow = 0;
+int g_rejectAmbiguous = 0;
 
 string PackVector(const double &arr[], int count)
 {
@@ -208,6 +217,9 @@ bool ReadCsvTailTickMsc(long &outTailTickMsc)
    FileClose(h);
    if(n == 0)
       return true;
+   // Reject incomplete final record lacking a trailing newline delimiter.
+   if(buf[n - 1] != '\n' && buf[n - 1] != '\r')
+      return false;
    string chunk = CharArrayToString(buf, 0, n);
    string lines[];
    int count = StringSplit(chunk, '\n', lines);
@@ -227,11 +239,21 @@ bool ReadCsvTailTickMsc(long &outTailTickMsc)
       return true;
    string cols[];
    int colCount = StringSplit(lastLine, ',', cols);
-   if(colCount < 10)
+   // Require complete 31-column PV_MEMORY_V2 schema during tail recovery.
+   if(colCount != 31)
+      return false;
+   if(cols[0] != "PV_MEMORY_V2" || cols[3] != g_datasetId ||
+      cols[10] != _Symbol || cols[11] != EnumToString(_Period))
       return false;
    string tickStr = cols[9];
    StringTrimLeft(tickStr);
    StringTrimRight(tickStr);
+   for(int i = 0; i < StringLen(tickStr); i++)
+   {
+      ushort ch = StringGetCharacter(tickStr, i);
+      if(ch < '0' || ch > '9')
+         return false;
+   }
    long val = StringToInteger(tickStr);
    if(val <= 0)
       return false;
@@ -249,6 +271,69 @@ string BuildConfigId()
       IntegerToString(InpSampleSeconds) + "_D" +
       IntegerToString(InpMaxCaptureDurationMs) + "_" +
       InpTimestampAuthority;
+}
+
+string ConfigShortTag(const string cfg)
+{
+   uint h = 2166136261;
+   for(int i = 0; i < StringLen(cfg); i++)
+   {
+      h ^= (uint)StringGetCharacter(cfg, i);
+      h *= 16777619;
+   }
+   return StringFormat("%08X", h);
+}
+
+bool VerifyOrCreateDatasetConfig()
+{
+   if(FileIsExist(g_configFilename, FILE_COMMON))
+   {
+      int cf = FileOpen(g_configFilename, FILE_READ | FILE_TXT | FILE_ANSI | FILE_COMMON);
+      if(cf == INVALID_HANDLE)
+         return false;
+      string existing = FileReadString(cf);
+      FileClose(cf);
+      StringTrimLeft(existing);
+      StringTrimRight(existing);
+      if(existing != g_configId)
+      {
+         Print("PV_RECORDER_V2_CONFIG_MISMATCH existing=", existing, " current=", g_configId);
+         return false;
+      }
+      return true;
+   }
+   int cf = FileOpen(g_configFilename, FILE_WRITE | FILE_TXT | FILE_ANSI | FILE_COMMON);
+   if(cf == INVALID_HANDLE)
+      return false;
+   FileWriteString(cf, g_configId + "\n");
+   FileFlush(cf);
+   FileClose(cf);
+   return true;
+}
+
+void WriteSessionStats()
+{
+   if(g_statsFilename == "")
+      return;
+   int sf = FileOpen(g_statsFilename, FILE_WRITE | FILE_TXT | FILE_ANSI | FILE_COMMON);
+   if(sf == INVALID_HANDLE)
+      return;
+   string json =
+      "{\n"
+      "  \"session_id\": \"" + g_sessionId + "\",\n"
+      "  \"dataset_id\": \"" + g_datasetId + "\",\n"
+      "  \"accepted_snapshots\": " + IntegerToString(g_rows) + ",\n"
+      "  \"rejected_snapshots\": " + IntegerToString(g_rowsRejected) + ",\n"
+      "  \"reject_duplicate\": " + IntegerToString(g_rejectDuplicate) + ",\n"
+      "  \"reject_freshness\": " + IntegerToString(g_rejectFreshness) + ",\n"
+      "  \"reject_history\": " + IntegerToString(g_rejectHistory) + ",\n"
+      "  \"reject_slow\": " + IntegerToString(g_rejectSlow) + ",\n"
+      "  \"reject_ambiguous\": " + IntegerToString(g_rejectAmbiguous) + ",\n"
+      "  \"last_committed_tick_msc\": " + (string)g_lastCommittedTickMsc + "\n"
+      "}\n";
+   FileWriteString(sf, json);
+   FileFlush(sf);
+   FileClose(sf);
 }
 
 bool PersistWatermark(long tickMsc)
@@ -301,22 +386,40 @@ bool WriteSessionManifest()
 bool OpenRecorder()
 {
    string symbol = SafeSymbolName(_Symbol);
+   string ns = SafeSymbolName(InpDatasetNamespace);
+   if(StringLen(ns) == 0)
+      ns = "V2_DIAG";
    g_configId = BuildConfigId();
-   string stem = symbol + "_" + EnumToString(_Period) + "_observations_v2";
-   g_datasetId = "PV_V2_" + symbol + "_" + EnumToString(_Period);
+   string cfgTag = ConfigShortTag(g_configId);
+   string stem = ns + "_" + symbol + "_" + EnumToString(_Period) + "_" + cfgTag + "_observations_v2";
+   g_datasetId = "PV_" + ns + "_" + symbol + "_" + EnumToString(_Period) + "_" + cfgTag;
    g_filename = g_baseDir + "\\" + stem + ".csv";
    g_lockFilename = g_baseDir + "\\" + stem + ".lock";
    g_watermarkFilename = g_baseDir + "\\" + stem + ".watermark";
+   g_configFilename = g_baseDir + "\\" + stem + ".config";
    g_manifestFilename = g_baseDir + "\\sessions\\" + g_sessionId + "\\manifest.json";
+   g_statsFilename = g_baseDir + "\\sessions\\" + g_sessionId + "\\stats.json";
 
    if(!AcquireDatasetLock())
       return false;
+
+   if(!VerifyOrCreateDatasetConfig())
+   {
+      ReleaseDatasetLock();
+      return false;
+   }
 
    long wmTick = -1;
    long tailTick = -1;
    if(!RecoverWatermark(wmTick) || !ReadCsvTailTickMsc(tailTick))
    {
       Print("PV_RECORDER_V2_CORRUPT_WATERMARK_OR_CSV_TAIL");
+      ReleaseDatasetLock();
+      return false;
+   }
+   if(wmTick > 0 && tailTick <= 0)
+   {
+      Print("PV_RECORDER_V2_WATERMARK_WITHOUT_CSV_DATA wm=", wmTick);
       ReleaseDatasetLock();
       return false;
    }
@@ -539,18 +642,34 @@ void CaptureSnapshot()
    if(!SymbolInfoTick(_Symbol, tickBefore))
       return;
    if(!ValidateGeometry(tickBefore))
+   {
+      g_rowsRejected++;
+      g_rejectFreshness++;
       return;
+   }
 
    long nowUtcSec = (long)TimeGMT();
    if(!ValidateTickFreshness(tickBefore, nowUtcSec))
+   {
+      g_rowsRejected++;
+      g_rejectFreshness++;
       return;
+   }
 
    if(tickBefore.time_msc <= g_lastCommittedTickMsc)
+   {
+      g_rowsRejected++;
+      g_rejectDuplicate++;
       return;
+   }
 
    datetime barTimeBefore = iTime(_Symbol, _Period, 0);
    if(barTimeBefore <= 0)
+   {
+      g_rowsRejected++;
+      g_rejectHistory++;
       return;
+   }
 
    long captureStartUtcSec = (long)TimeGMT();
    // Conservative upper bound accounting for 1s resolution of TimeGMT():
@@ -567,12 +686,18 @@ void CaptureSnapshot()
       buyPct, sellPct, delta, poc, vah, val,
       low, step, peak, total, copiedBars
    ))
+   {
+      g_rowsRejected++;
+      g_rejectHistory++;
       return;
+   }
 
    ulong calcUs = GetMicrosecondCount() - startUs;
    long profileCompleteUtcSec = (long)TimeGMT();
    if(profileCompleteUtcSec < captureStartUtcSec)
    {
+      g_rowsRejected++;
+      g_rejectAmbiguous++;
       Print("PV_RECORDER_V2_REJECT_CLOCK_JUMP");
       return;
    }
@@ -584,6 +709,8 @@ void CaptureSnapshot()
 
    if(calcMsCeil > InpMaxCaptureDurationMs)
    {
+      g_rowsRejected++;
+      g_rejectSlow++;
       Print("PV_RECORDER_V2_REJECT_SLOW_CAPTURE_US=", calcUs);
       return;
    }
@@ -591,10 +718,16 @@ void CaptureSnapshot()
    // Re-read tick and active bar after profile calculation to reject mid-capture races.
    MqlTick tickAfter;
    if(!SymbolInfoTick(_Symbol, tickAfter))
+   {
+      g_rowsRejected++;
+      g_rejectAmbiguous++;
       return;
+   }
    datetime barTimeAfter = iTime(_Symbol, _Period, 0);
    if(tickAfter.time_msc != tickBefore.time_msc || barTimeAfter != barTimeBefore)
    {
+      g_rowsRejected++;
+      g_rejectAmbiguous++;
       Print("PV_RECORDER_V2_REJECT_AMBIGUOUS_SNAPSHOT");
       return;
    }
@@ -648,6 +781,8 @@ void CaptureSnapshot()
 
    g_lastCommittedTickMsc = tickBefore.time_msc;
    g_rows++;
+   if(g_rows == 1 || g_rows % 10 == 0)
+      WriteSessionStats();
 }
 
 int OnInit()
@@ -655,7 +790,8 @@ int OnInit()
    if(InpProfileBars < 30 || InpProfileBars > 1000 ||
       InpBins < 16 || InpBins > MAX_BINS ||
       InpSampleSeconds < 1 || InpSampleSeconds > 60 ||
-      InpMaxCaptureDurationMs < 1 || InpMaxCaptureDurationMs > 5000)
+      InpMaxCaptureDurationMs < 1 || InpMaxCaptureDurationMs > 5000 ||
+      InpTimestampAuthority != "UNIX_UTC")
       return INIT_PARAMETERS_INCORRECT;
 
    g_sessionId = GenerateSessionId();
@@ -672,6 +808,7 @@ int OnInit()
    }
 
    CaptureSnapshot();
+   WriteSessionStats();
    return INIT_SUCCEEDED;
 }
 
@@ -687,6 +824,7 @@ void OnTick()
 void OnDeinit(const int reason)
 {
    EventKillTimer();
+   WriteSessionStats();
    if(g_file != INVALID_HANDLE)
    {
       FileFlush(g_file);
@@ -694,5 +832,5 @@ void OnDeinit(const int reason)
       g_file = INVALID_HANDLE;
    }
    ReleaseDatasetLock();
-   Print("PV_RECORDER_V2_STOPPED rows=", g_rows, " reason=", reason);
+   Print("PV_RECORDER_V2_STOPPED accepted=", g_rows, " rejected=", g_rowsRejected, " reason=", reason);
 }
