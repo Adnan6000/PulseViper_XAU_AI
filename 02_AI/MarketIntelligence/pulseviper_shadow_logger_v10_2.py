@@ -290,9 +290,15 @@ def acquire_process_lock(lock_path: Path) -> Path:
                 time.sleep(0.05)
                 metadata = _read_lock_metadata(lock_path)
 
+            if metadata is None:
+                # D.8: Unknown/unreadable/missing metadata must NEVER authorize deletion.
+                raise LoggerLockError(
+                    f"Lock metadata missing or unreadable; refusing unsafe deletion: {lock_path}"
+                )
+
             if _is_lock_owner_alive(metadata):
                 raise LoggerLockError(
-                    f"Shadow logger already running (pid={metadata.get('pid') if metadata else 'unknown'}, lock={lock_path})"
+                    f"Shadow logger already running (pid={metadata.get('pid', 'unknown')}, lock={lock_path})"
                 )
 
             # Serialize stale-lock cleanup with an exclusive recovery guard.
@@ -307,11 +313,15 @@ def acquire_process_lock(lock_path: Path) -> Path:
                 continue
 
             try:
-                # Re-verify inside recovery guard that lock was not replaced by a live owner.
+                # Re-verify inside recovery guard that lock was not replaced by a live or unreadable owner.
                 current_meta = _read_lock_metadata(lock_path)
+                if current_meta is None:
+                    raise LoggerLockError(
+                        f"Lock metadata missing or unreadable inside recovery guard: {lock_path}"
+                    )
                 if _is_lock_owner_alive(current_meta):
                     raise LoggerLockError(
-                        f"Shadow logger already running (pid={current_meta.get('pid') if current_meta else 'unknown'}, lock={lock_path})"
+                        f"Shadow logger already running (pid={current_meta.get('pid', 'unknown')}, lock={lock_path})"
                     )
                 stale_pid = current_meta.get("pid") if current_meta else None
                 logger.warning(
@@ -426,6 +436,22 @@ def read_jsonl(path: Path) -> list[dict[str, Any]]:
                 raise EvidenceCorruptionError(
                     f"Invalid JSONL record schema in {path} at line {idx + 1}: expected JSON object"
                 )
+            if idx == last_non_empty_idx and not raw_line.endswith((b"\n", b"\r")):
+                # D.9: Valid JSON object missing final newline — restore delimiter under exclusive lock.
+                repair_lock = path.with_name(path.name + ".repair.lock")
+                acquire_process_lock(repair_lock)
+                try:
+                    with path.open("ab") as handle:
+                        handle.write(b"\n")
+                        handle.flush()
+                        os.fsync(handle.fileno())
+                finally:
+                    release_process_lock(repair_lock)
+                logger.warning(
+                    "Restored missing trailing newline on final valid JSONL record in %s at line %d",
+                    path,
+                    idx + 1,
+                )
             result.append(value)
         except EvidenceCorruptionError:
             raise
@@ -442,7 +468,33 @@ def read_jsonl(path: Path) -> list[dict[str, Any]]:
             backup_path = path.with_name(
                 f"{path.name}.torn.{torn_sha256[:12]}.bak"
             )
-            backup_path.write_bytes(torn_bytes)
+            with backup_path.open("wb") as bhandle:
+                bhandle.write(torn_bytes)
+                bhandle.flush()
+                os.fsync(bhandle.fileno())
+            verified_backup_sha256 = hashlib.sha256(backup_path.read_bytes()).hexdigest()
+            if verified_backup_sha256 != torn_sha256:
+                raise EvidenceCorruptionError(
+                    f"Torn backup SHA256 verification failed for {backup_path}"
+                )
+            recovery_evidence_path = path.with_name(
+                f"{path.name}.torn.{torn_sha256[:12]}.recovery.json"
+            )
+            recovery_evidence = {
+                "schema": "PV_TORN_RECORD_RECOVERY_V1",
+                "source_path": str(path),
+                "line": idx + 1,
+                "truncate_offset": offset,
+                "corrupt_bytes_len": len(torn_bytes),
+                "corrupt_sha256": torn_sha256,
+                "backup_path": str(backup_path),
+                "backup_sha256": verified_backup_sha256,
+                "recovered_at_utc": utc_now(),
+            }
+            with recovery_evidence_path.open("w", encoding="utf-8") as rhandle:
+                rhandle.write(json.dumps(recovery_evidence, indent=2, sort_keys=True) + "\n")
+                rhandle.flush()
+                os.fsync(rhandle.fileno())
             logger.warning(
                 "Torn final JSONL record (no trailing newline) in %s at line %d; preserved %d bytes in %s (sha256=%s) before truncating (%s)",
                 path,
@@ -493,8 +545,33 @@ def read_csv_stable(
     )
 
 
+DEFAULT_BROKER_SYMBOL = "XAUUSD"
+VALID_ACTIONS = frozenset({"BUY", "SELL", "WAIT"})
+TERMINAL_STATUSES = frozenset(
+    {
+        "MATURED",
+        "ENTRY_TIMEOUT",
+        "MISSING_ENTRY_DATA",
+        "MISSING_EXIT_DATA",
+        "INVALID_QUOTE",
+        "RECORDER_INTERRUPTION",
+    }
+)
+ACCEPTED_OUTCOME_STATUSES = TERMINAL_STATUSES | frozenset({"NO_VALID_EXIT_QUOTE"})
+
+
+def verify_symbol_consistency(expected_symbol: str, *observed_symbols: str) -> str:
+    expected = expected_symbol.strip()
+    if not expected:
+        raise RuntimeError("EMPTY_EXPECTED_SYMBOL")
+    for sym in observed_symbols:
+        if sym.strip() != expected:
+            raise RuntimeError(f"SYMBOL_MISMATCH:expected={expected}:observed={sym}")
+    return expected
+
+
 def detect_broker_timestamp_offset(
-    symbol: str = "XAUUSDm",
+    symbol: str = DEFAULT_BROKER_SYMBOL,
     *,
     mt5_api: Any | None = None,
     now_epoch: float | None = None,
@@ -525,6 +602,25 @@ def detect_broker_timestamp_offset(
     )
     offset_hours = float(resolution.reference_offset_seconds) / 3600.0
     return offset_hours, resolution
+
+
+def verify_recorder_clock_compatibility(
+    recorder_tick_server_msc: int,
+    basis_resolution: Any,
+    *,
+    max_drift_seconds: float = 120.0,
+) -> float:
+    py_utc_sec = datetime.fromisoformat(
+        str(basis_resolution.reference_tick_utc).replace("Z", "+00:00")
+    ).timestamp()
+    expected_server_sec = py_utc_sec + float(basis_resolution.reference_offset_seconds)
+    recorder_sec = float(recorder_tick_server_msc) / 1000.0
+    drift = abs(recorder_sec - expected_server_sec)
+    if drift > max_drift_seconds:
+        raise RuntimeError(
+            f"RECORDER_PYTHON_CLOCK_MISMATCH:drift_s={drift:.3f}:policy={basis_resolution.policy}"
+        )
+    return drift
 
 
 def server_now_ms(
@@ -745,12 +841,95 @@ def choose_action(
 # PENDING RECOVERY
 # ============================================================
 
+def _validate_run_lifecycle(
+    directory: Path,
+    manifest: dict[str, Any],
+    predictions: list[dict[str, Any]],
+    entries: list[dict[str, Any]],
+    outcomes: list[dict[str, Any]],
+) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+    manifest_run_id = manifest.get("run_id")
+    manifest_model_sha = manifest.get("model_sha256")
+
+    pred_map: dict[str, dict[str, Any]] = {}
+    for row in predictions:
+        identity = str(row.get("prediction_id", "")).strip()
+        if not identity:
+            raise EvidenceCorruptionError(f"Prediction missing prediction_id in {directory}")
+        if identity in pred_map:
+            raise EvidenceCorruptionError(f"Duplicate prediction_id={identity} in {directory}")
+        if manifest_run_id is not None and "run_id" in row and row["run_id"] != manifest_run_id:
+            raise EvidenceCorruptionError(f"Prediction run_id mismatch for {identity}")
+        if manifest_model_sha is not None and "model_sha256" in row and row["model_sha256"] != manifest_model_sha:
+            raise EvidenceCorruptionError(f"Prediction model_sha256 mismatch for {identity}")
+        action = str(row.get("action", ""))
+        if action not in VALID_ACTIONS:
+            raise EvidenceCorruptionError(f"Invalid action={action} for {identity}")
+        symbol = str(row.get("symbol", "")).strip()
+        if not symbol:
+            raise EvidenceCorruptionError(f"Empty symbol for {identity}")
+        pred_msc = int(row["prediction_server_msc"])
+        extra_cost = float(row["extra_cost"])
+        if pred_msc <= 0 or not math.isfinite(extra_cost) or extra_cost < 0.0:
+            raise EvidenceCorruptionError(f"Invalid prediction timing/cost for {identity}")
+        pred_map[identity] = row
+
+    entry_map: dict[str, dict[str, Any]] = {}
+    for row in entries:
+        identity = str(row.get("prediction_id", "")).strip()
+        if not identity:
+            raise EvidenceCorruptionError(f"Entry missing prediction_id in {directory}")
+        if identity in entry_map:
+            raise EvidenceCorruptionError(f"Duplicate entry for prediction_id={identity}")
+        if identity not in pred_map:
+            raise EvidenceCorruptionError(f"Orphan entry without prediction for {identity}")
+        pred_row = pred_map[identity]
+        if "symbol" in row and str(row["symbol"]).strip() != str(pred_row["symbol"]).strip():
+            raise EvidenceCorruptionError(f"Entry symbol mismatch for {identity}")
+        entry_msc = int(row["entry_timestamp_msc"])
+        if entry_msc < int(pred_row["prediction_server_msc"]) + ENTRY_SAFETY_DELAY_MS:
+            raise EvidenceCorruptionError(f"Entry violates safety delay for {identity}")
+        ebid = float(row["entry_bid"])
+        eask = float(row["entry_ask"])
+        if not (math.isfinite(ebid) and math.isfinite(eask)) or ebid <= 0.0 or eask < ebid:
+            raise EvidenceCorruptionError(f"Invalid entry prices for {identity}")
+        entry_map[identity] = row
+
+    outcome_map: dict[str, dict[str, Any]] = {}
+    for row in outcomes:
+        identity = str(row.get("prediction_id", "")).strip()
+        if not identity:
+            raise EvidenceCorruptionError(f"Outcome missing prediction_id in {directory}")
+        if identity in outcome_map:
+            raise EvidenceCorruptionError(f"Duplicate outcome for prediction_id={identity}")
+        if identity not in pred_map:
+            raise EvidenceCorruptionError(f"Orphan outcome without prediction for {identity}")
+        status = str(row.get("status", ""))
+        if status not in ACCEPTED_OUTCOME_STATUSES:
+            raise EvidenceCorruptionError(f"Invalid outcome status={status} for {identity}")
+        if status == "MATURED":
+            if identity not in entry_map:
+                raise EvidenceCorruptionError(f"MATURED outcome missing entry for {identity}")
+            entry_msc = int(entry_map[identity]["entry_timestamp_msc"])
+            exit_msc = int(row["exit_timestamp_msc"])
+            if exit_msc < entry_msc + HORIZON_MS:
+                raise EvidenceCorruptionError(f"MATURED exit precedes horizon for {identity}")
+            xbid = float(row["exit_bid"])
+            xask = float(row["exit_ask"])
+            net = float(row["realized_net_price"])
+            if not (math.isfinite(xbid) and math.isfinite(xask) and math.isfinite(net)) or xbid <= 0.0 or xask < xbid:
+                raise EvidenceCorruptionError(f"Invalid MATURED exit prices for {identity}")
+        outcome_map[identity] = row
+
+    return pred_map, entry_map, outcome_map
+
+
 def recover_pending() -> dict[str, Pending]:
     """
-    Recover unfinished V10.2 records across runs.
+    Recover unfinished V10.2 records across runs with strict lifecycle validation.
 
-    Predictions and entries are read from disk.
-    Already settled predictions are excluded.
+    Fails closed (EvidenceCorruptionError) on duplicate IDs, orphan records,
+    invalid prices/timings, or conflicting terminal outcomes.
     """
     pending: dict[str, Pending] = {}
 
@@ -784,8 +963,10 @@ def recover_pending() -> dict[str, Pending]:
         except (
             OSError,
             ValueError,
-        ):
-            continue
+        ) as exc:
+            raise EvidenceCorruptionError(
+                f"Corrupt manifest in {directory}: {exc}"
+            ) from exc
 
         predictions = read_jsonl(
             directory / "predictions.jsonl"
@@ -799,63 +980,47 @@ def recover_pending() -> dict[str, Pending]:
             directory / "outcomes.jsonl"
         )
 
-        completed = {
-            str(row["prediction_id"])
-            for row in outcomes
-            if "prediction_id" in row
-        }
+        pred_map, entry_map, outcome_map = _validate_run_lifecycle(
+            directory,
+            manifest,
+            predictions,
+            entries,
+            outcomes,
+        )
 
-        entry_map = {
-            str(row["prediction_id"]): row
-            for row in entries
-            if "prediction_id" in row
-        }
-
-        for row in predictions:
-            try:
-                identity = str(
-                    row["prediction_id"]
-                )
-
-                if identity in completed:
-                    continue
-
-                item = Pending(
-                    prediction_id=identity,
-                    directory=directory,
-                    symbol=str(row["symbol"]),
-                    prediction_server_msc=int(
-                        row["prediction_server_msc"]
-                    ),
-                    action=str(row["action"]),
-                    extra_cost=float(
-                        row["extra_cost"]
-                    ),
-                )
-
-                entry = entry_map.get(
-                    identity
-                )
-
-                if entry is not None:
-                    item.entry_timestamp = int(
-                        entry["entry_timestamp_msc"]
-                    )
-                    item.entry_bid = float(
-                        entry["entry_bid"]
-                    )
-                    item.entry_ask = float(
-                        entry["entry_ask"]
-                    )
-
-                pending[identity] = item
-
-            except (
-                KeyError,
-                ValueError,
-                TypeError,
-            ):
+        for identity, row in pred_map.items():
+            if identity in outcome_map:
                 continue
+
+            item = Pending(
+                prediction_id=identity,
+                directory=directory,
+                symbol=str(row["symbol"]),
+                prediction_server_msc=int(
+                    row["prediction_server_msc"]
+                ),
+                action=str(row["action"]),
+                extra_cost=float(
+                    row["extra_cost"]
+                ),
+            )
+
+            entry = entry_map.get(
+                identity
+            )
+
+            if entry is not None:
+                item.entry_timestamp = int(
+                    entry["entry_timestamp_msc"]
+                )
+                item.entry_bid = float(
+                    entry["entry_bid"]
+                )
+                item.entry_ask = float(
+                    entry["entry_ask"]
+                )
+
+            pending[identity] = item
 
     return pending
 
@@ -863,6 +1028,70 @@ def recover_pending() -> dict[str, Pending]:
 # ============================================================
 # ENTRY AND OUTCOME SETTLEMENT
 # ============================================================
+
+def _emit_terminal_outcome(
+    pending: dict[str, Pending],
+    identity: str,
+    outcome_path: Path,
+    status: str,
+    **extra_fields: Any,
+) -> None:
+    if status not in TERMINAL_STATUSES:
+        raise ValueError(f"Unsupported terminal status: {status}")
+    payload: dict[str, Any] = {
+        "prediction_id": identity,
+        "status": status,
+        "recorded_at_utc": utc_now(),
+        "trading_enabled": False,
+        **extra_fields,
+    }
+    append_jsonl(outcome_path, payload)
+    del pending[identity]
+
+
+def mark_recorder_interruption(
+    pending: dict[str, Pending],
+    current_server_ms: int,
+    *,
+    max_pending_age_ms: int = ENTRY_TIMEOUT_MS + HORIZON_MS + MAX_EXIT_LAG_MS,
+) -> list[str]:
+    """Bound pending lifetime after recorder outage by settling stale unresolved predictions."""
+    settled: list[str] = []
+    for identity, item in list(pending.items()):
+        anchor = item.entry_timestamp if item.entry_timestamp is not None else item.prediction_server_msc
+        if current_server_ms - anchor > max_pending_age_ms:
+            _emit_terminal_outcome(
+                pending,
+                identity,
+                item.directory / "outcomes.jsonl",
+                "RECORDER_INTERRUPTION",
+            )
+            settled.append(identity)
+    return settled
+
+
+def compute_lifecycle_accounting(run_dir: Path) -> dict[str, Any]:
+    """Return denominator-preserving accounting for every prediction in a run."""
+    manifest = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
+    predictions = read_jsonl(run_dir / "predictions.jsonl")
+    entries = read_jsonl(run_dir / "entries.jsonl")
+    outcomes = read_jsonl(run_dir / "outcomes.jsonl")
+    pred_map, _, outcome_map = _validate_run_lifecycle(
+        run_dir, manifest, predictions, entries, outcomes
+    )
+    status_counts: dict[str, int] = {s: 0 for s in sorted(ACCEPTED_OUTCOME_STATUSES)}
+    for row in outcome_map.values():
+        st = str(row["status"])
+        status_counts[st] = status_counts.get(st, 0) + 1
+    pending_count = len(pred_map) - len(outcome_map)
+    return {
+        "total_predictions": len(pred_map),
+        "settled_count": len(outcome_map),
+        "pending_count": pending_count,
+        "status_counts": status_counts,
+        "denominator_preserved": (len(outcome_map) + pending_count) == len(pred_map),
+    }
+
 
 def process_pending(
     pending: dict[str, Pending],
@@ -876,9 +1105,6 @@ def process_pending(
             item.symbol, []
         )
 
-        if not quotes:
-            continue
-
         outcome_path = (
             item.directory / "outcomes.jsonl"
         )
@@ -886,6 +1112,21 @@ def process_pending(
         entry_path = (
             item.directory / "entries.jsonl"
         )
+
+        if not quotes:
+            if item.entry_timestamp is None and (
+                current_server_ms > item.prediction_server_msc + ENTRY_TIMEOUT_MS
+            ):
+                _emit_terminal_outcome(
+                    pending, identity, outcome_path, "MISSING_ENTRY_DATA"
+                )
+            elif item.entry_timestamp is not None and (
+                current_server_ms > item.entry_timestamp + HORIZON_MS + MAX_EXIT_LAG_MS
+            ):
+                _emit_terminal_outcome(
+                    pending, identity, outcome_path, "MISSING_EXIT_DATA"
+                )
+            continue
 
         # ----------------------------------------
         # Stage A: Forward hypothetical entry
@@ -908,10 +1149,22 @@ def process_pending(
                 <= item.prediction_server_msc
                 + ENTRY_TIMEOUT_MS
             ):
+                if (
+                    not math.isfinite(candidate.bid)
+                    or not math.isfinite(candidate.ask)
+                    or candidate.bid <= 0.0
+                    or candidate.ask < candidate.bid
+                ):
+                    _emit_terminal_outcome(
+                        pending, identity, outcome_path, "INVALID_QUOTE"
+                    )
+                    continue
+
                 append_jsonl(
                     entry_path,
                     {
                         "prediction_id": identity,
+                        "symbol": item.symbol,
                         "recorded_at_utc": utc_now(),
                         "entry_timestamp_msc":
                             candidate.timestamp,
@@ -945,16 +1198,9 @@ def process_pending(
                 > item.prediction_server_msc
                 + ENTRY_TIMEOUT_MS
             ):
-                append_jsonl(
-                    outcome_path,
-                    {
-                        "prediction_id": identity,
-                        "status": "ENTRY_TIMEOUT",
-                        "recorded_at_utc": utc_now(),
-                        "trading_enabled": False,
-                    },
+                _emit_terminal_outcome(
+                    pending, identity, outcome_path, "ENTRY_TIMEOUT"
                 )
-                del pending[identity]
 
             continue
 
@@ -972,23 +1218,30 @@ def process_pending(
         )
 
         if exit_quote is None:
+            if current_server_ms > target + MAX_EXIT_LAG_MS:
+                _emit_terminal_outcome(
+                    pending, identity, outcome_path, "MISSING_EXIT_DATA"
+                )
             continue
 
         if (
             exit_quote.timestamp
             > target + MAX_EXIT_LAG_MS
         ):
-            append_jsonl(
-                outcome_path,
-                {
-                    "prediction_id": identity,
-                    "status": "NO_VALID_EXIT_QUOTE",
-                    "recorded_at_utc": utc_now(),
-                    "trading_enabled": False,
-                },
+            _emit_terminal_outcome(
+                pending, identity, outcome_path, "MISSING_EXIT_DATA"
             )
+            continue
 
-            del pending[identity]
+        if (
+            not math.isfinite(exit_quote.bid)
+            or not math.isfinite(exit_quote.ask)
+            or exit_quote.bid <= 0.0
+            or exit_quote.ask < exit_quote.bid
+        ):
+            _emit_terminal_outcome(
+                pending, identity, outcome_path, "INVALID_QUOTE"
+            )
             continue
 
         assert item.entry_bid is not None
@@ -1182,7 +1435,7 @@ def main() -> None:
     parser.add_argument(
         "--symbol",
         type=str,
-        default="XAUUSDm",
+        default=DEFAULT_BROKER_SYMBOL,
     )
 
     parser.add_argument(

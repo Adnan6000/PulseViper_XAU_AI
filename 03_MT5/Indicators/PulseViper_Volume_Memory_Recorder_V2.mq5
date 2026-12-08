@@ -1,0 +1,582 @@
+#property strict
+#property version "2.00"
+#property description "PulseViper Volume Memory Recorder V2"
+#property description "Research-only. Never places trades."
+
+// PulseViper Live Volume Memory V2
+// Standalone native MT5 recorder with causal snapshot verification,
+// independent UTC freshness checks, complete-history validation,
+// persistent watermark duplicate protection, exclusive dataset locking,
+// and per-session manifest provenance.
+
+input int InpProfileBars = 120;
+input int InpBins = 64;
+input int InpSampleSeconds = 1;
+input int InpFlushEvery = 1;
+input bool InpIncludeCurrentBar = true;
+input int InpMaxCaptureDurationMs = 100;
+input int InpMaxTickAgeSeconds = 180;
+input int InpMaxFutureSkewSeconds = 5;
+input string InpTimestampAuthority = "UNIX_UTC";
+input string InpSourceSha256 = "UNSET_VERIFY_OFFLINE";
+
+#define MAX_BINS 128
+
+double g_buy[MAX_BINS];
+double g_sell[MAX_BINS];
+double g_vol[MAX_BINS];
+
+int g_file = INVALID_HANDLE;
+int g_lockFile = INVALID_HANDLE;
+string g_baseDir = "PulseViper\\VolumeMemory\\V2";
+string g_filename = "";
+string g_lockFilename = "";
+string g_watermarkFilename = "";
+string g_manifestFilename = "";
+string g_sessionId = "";
+string g_datasetId = "";
+long g_lastCommittedTickMsc = -1;
+int g_rows = 0;
+
+string PackVector(const double &arr[], int count)
+{
+   string result = "";
+   for(int i = 0; i < count; i++)
+   {
+      if(i > 0)
+         result += "|";
+      result += DoubleToString(arr[i], 5);
+   }
+   return result;
+}
+
+void ResetBins()
+{
+   ArrayInitialize(g_buy, 0.0);
+   ArrayInitialize(g_sell, 0.0);
+   ArrayInitialize(g_vol, 0.0);
+}
+
+string SafeSymbolName(string symbol)
+{
+   StringReplace(symbol, "/", "_");
+   StringReplace(symbol, "\\", "_");
+   StringReplace(symbol, ":", "_");
+   StringReplace(symbol, ".", "_");
+   StringReplace(symbol, " ", "_");
+   return symbol;
+}
+
+string FormatUtcIso(datetime utcTime)
+{
+   string formatted = TimeToString(utcTime, TIME_DATE | TIME_SECONDS);
+   StringReplace(formatted, ".", "-");
+   StringReplace(formatted, " ", "T");
+   return formatted + "Z";
+}
+
+string GenerateSessionId()
+{
+   datetime nowUtc = TimeGMT();
+   string stamp = TimeToString(nowUtc, TIME_DATE | TIME_SECONDS);
+   StringReplace(stamp, ".", "");
+   StringReplace(stamp, ":", "");
+   StringReplace(stamp, " ", "T");
+   return stamp + "Z_" + IntegerToString((int)(GetMicrosecondCount() % 1000000));
+}
+
+bool ValidateGeometry(const MqlTick &tick)
+{
+   if(!MathIsValidNumber(tick.bid) || !MathIsValidNumber(tick.ask))
+      return false;
+   if(tick.bid <= 0.0 || tick.ask <= 0.0 || tick.ask < tick.bid)
+      return false;
+   if(tick.time_msc <= 0 || tick.time <= 0)
+      return false;
+   return true;
+}
+
+bool ValidateTickFreshness(const MqlTick &tick, long nowUtcSec)
+{
+   long tickSec = (long)(tick.time_msc / 1000);
+   long ageSec = nowUtcSec - tickSec;
+   if(ageSec > InpMaxTickAgeSeconds)
+      return false;
+   if(ageSec < -InpMaxFutureSkewSeconds)
+      return false;
+   return true;
+}
+
+bool ValidateRateGeometry(const MqlRates &bar)
+{
+   if(!MathIsValidNumber(bar.open) || !MathIsValidNumber(bar.high) ||
+      !MathIsValidNumber(bar.low) || !MathIsValidNumber(bar.close))
+      return false;
+   if(bar.open <= 0.0 || bar.high <= 0.0 || bar.low <= 0.0 || bar.close <= 0.0)
+      return false;
+   double maxOC = MathMax(bar.open, bar.close);
+   double minOC = MathMin(bar.open, bar.close);
+   if(bar.high < MathMax(maxOC, bar.low) || bar.low > MathMin(minOC, bar.high))
+      return false;
+   return true;
+}
+
+bool AcquireDatasetLock()
+{
+   if(FileIsExist(g_lockFilename, FILE_COMMON))
+   {
+      Print("PV_RECORDER_V2_LOCK_EXISTS=", g_lockFilename);
+      return false;
+   }
+   g_lockFile = FileOpen(
+      g_lockFilename,
+      FILE_WRITE | FILE_TXT | FILE_ANSI | FILE_COMMON,
+      '\n'
+   );
+   if(g_lockFile == INVALID_HANDLE)
+   {
+      Print("PV_RECORDER_V2_LOCK_ERROR=", GetLastError());
+      return false;
+   }
+   FileWriteString(g_lockFile, g_sessionId + "\n");
+   FileFlush(g_lockFile);
+   return true;
+}
+
+void ReleaseDatasetLock()
+{
+   if(g_lockFile != INVALID_HANDLE)
+   {
+      FileClose(g_lockFile);
+      g_lockFile = INVALID_HANDLE;
+   }
+   if(g_lockFilename != "" && FileIsExist(g_lockFilename, FILE_COMMON))
+      FileDelete(g_lockFilename, FILE_COMMON);
+}
+
+long RecoverWatermark()
+{
+   if(!FileIsExist(g_watermarkFilename, FILE_COMMON))
+      return -1;
+   int wm = FileOpen(g_watermarkFilename, FILE_READ | FILE_TXT | FILE_ANSI | FILE_COMMON);
+   if(wm == INVALID_HANDLE)
+      return -1;
+   string line = FileReadString(wm);
+   FileClose(wm);
+   long val = StringToInteger(line);
+   return (val > 0) ? val : -1;
+}
+
+bool PersistWatermark(long tickMsc)
+{
+   int wm = FileOpen(g_watermarkFilename, FILE_WRITE | FILE_TXT | FILE_ANSI | FILE_COMMON);
+   if(wm == INVALID_HANDLE)
+      return false;
+   FileWriteString(wm, (string)tickMsc + "\n");
+   FileFlush(wm);
+   FileClose(wm);
+   return true;
+}
+
+bool WriteSessionManifest()
+{
+   int mf = FileOpen(g_manifestFilename, FILE_WRITE | FILE_TXT | FILE_ANSI | FILE_COMMON);
+   if(mf == INVALID_HANDLE)
+   {
+      Print("PV_RECORDER_V2_MANIFEST_ERROR=", GetLastError());
+      return false;
+   }
+   string json =
+      "{\n"
+      "  \"schema_version\": \"PV_RECORDER_MANIFEST_V2\",\n"
+      "  \"recorder_version\": \"PV_RECORDER_V2\",\n"
+      "  \"data_schema_version\": \"PV_MEMORY_V2\",\n"
+      "  \"session_id\": \"" + g_sessionId + "\",\n"
+      "  \"dataset_id\": \"" + g_datasetId + "\",\n"
+      "  \"startup_utc\": \"" + FormatUtcIso(TimeGMT()) + "\",\n"
+      "  \"symbol\": \"" + _Symbol + "\",\n"
+      "  \"timeframe\": \"" + EnumToString(_Period) + "\",\n"
+      "  \"profile_bars\": " + IntegerToString(InpProfileBars) + ",\n"
+      "  \"bin_count\": " + IntegerToString(InpBins) + ",\n"
+      "  \"include_current_bar\": " + (InpIncludeCurrentBar ? "true" : "false") + ",\n"
+      "  \"sample_seconds\": " + IntegerToString(InpSampleSeconds) + ",\n"
+      "  \"timestamp_authority\": \"" + InpTimestampAuthority + "\",\n"
+      "  \"max_capture_duration_ms\": " + IntegerToString(InpMaxCaptureDurationMs) + ",\n"
+      "  \"source_sha256\": \"" + InpSourceSha256 + "\",\n"
+      "  \"ex5_sha256\": \"VERIFY_OFFLINE\",\n"
+      "  \"trading_enabled\": false\n"
+      "}\n";
+   FileWriteString(mf, json);
+   FileFlush(mf);
+   FileClose(mf);
+   return true;
+}
+
+bool OpenRecorder()
+{
+   string symbol = SafeSymbolName(_Symbol);
+   string stem = symbol + "_" + EnumToString(_Period) + "_observations_v2";
+   g_datasetId = "PV_V2_" + symbol + "_" + EnumToString(_Period);
+   g_filename = g_baseDir + "\\" + stem + ".csv";
+   g_lockFilename = g_baseDir + "\\" + stem + ".lock";
+   g_watermarkFilename = g_baseDir + "\\" + stem + ".watermark";
+   g_manifestFilename = g_baseDir + "\\sessions\\" + g_sessionId + "\\manifest.json";
+
+   if(!AcquireDatasetLock())
+      return false;
+
+   g_lastCommittedTickMsc = RecoverWatermark();
+
+   g_file = FileOpen(
+      g_filename,
+      FILE_READ | FILE_WRITE | FILE_CSV | FILE_ANSI | FILE_COMMON | FILE_SHARE_READ,
+      ','
+   );
+   if(g_file == INVALID_HANDLE)
+   {
+      Print("PV_RECORDER_V2_FILE_ERROR=", GetLastError());
+      ReleaseDatasetLock();
+      return false;
+   }
+
+   bool empty = (FileSize(g_file) == 0);
+   FileSeek(g_file, 0, SEEK_END);
+
+   if(empty)
+   {
+      uint hdr = FileWrite(
+         g_file,
+         "schema_version",
+         "formula_version",
+         "session_id",
+         "dataset_id",
+         "tick_event_msc",
+         "capture_start_utc_msc",
+         "profile_complete_utc_msc",
+         "calc_duration_us",
+         "feature_available_utc_msc",
+         "tick_server_msc",
+         "symbol",
+         "timeframe",
+         "bar_time",
+         "source_bar_count",
+         "bid",
+         "ask",
+         "spread_price",
+         "buy_pct_est",
+         "sell_pct_est",
+         "delta_pp_est",
+         "poc_price",
+         "vah_price",
+         "val_price",
+         "profile_min",
+         "profile_step",
+         "bin_count",
+         "peak_activity",
+         "total_activity",
+         "buy_bins",
+         "sell_bins",
+         "volume_bins"
+      );
+      if(hdr == 0)
+      {
+         FileClose(g_file);
+         g_file = INVALID_HANDLE;
+         ReleaseDatasetLock();
+         return false;
+      }
+      FileFlush(g_file);
+   }
+
+   return WriteSessionManifest();
+}
+
+bool CalculateProfile(
+   double &buyPct,
+   double &sellPct,
+   double &delta,
+   double &pocPrice,
+   double &vahPrice,
+   double &valPrice,
+   double &profileMin,
+   double &profileStep,
+   double &peak,
+   double &total,
+   int &copiedBars
+)
+{
+   MqlRates rates[];
+   int fromBar = InpIncludeCurrentBar ? 0 : 1;
+   copiedBars = CopyRates(_Symbol, _Period, fromBar, InpProfileBars, rates);
+
+   // Require exact configured history count; reject partial history.
+   if(copiedBars != InpProfileBars)
+      return false;
+
+   double lowest = DBL_MAX;
+   double highest = -DBL_MAX;
+
+   for(int i = 0; i < copiedBars; i++)
+   {
+      if(!ValidateRateGeometry(rates[i]))
+         return false;
+      lowest = MathMin(lowest, rates[i].low);
+      highest = MathMax(highest, rates[i].high);
+   }
+
+   if(highest <= lowest)
+      return false;
+
+   profileMin = lowest;
+   profileStep = (highest - lowest) / InpBins;
+   if(profileStep <= 0.0 || !MathIsValidNumber(profileStep))
+      return false;
+
+   ResetBins();
+
+   for(int i = 0; i < copiedBars; i++)
+   {
+      double lo = rates[i].low;
+      double hi = rates[i].high;
+      double cl = rates[i].close;
+      double activity = (double)rates[i].tick_volume;
+      if(activity <= 0.0)
+         continue;
+
+      double range = hi - lo;
+      double closePosition = 0.5;
+      if(range > 0.0)
+         closePosition = MathMax(0.0, MathMin(1.0, (cl - lo) / range));
+
+      double fractionBuy = 0.15 + 0.70 * closePosition;
+      if(range < _Point)
+      {
+         int index = (int)((cl - profileMin) / profileStep);
+         index = MathMax(0, MathMin(InpBins - 1, index));
+         g_vol[index] += activity;
+         g_buy[index] += activity * fractionBuy;
+         g_sell[index] += activity * (1.0 - fractionBuy);
+         continue;
+      }
+
+      for(int b = 0; b < InpBins; b++)
+      {
+         double lower = profileMin + b * profileStep;
+         double upper = lower + profileStep;
+         double overlap = MathMax(0.0, MathMin(upper, hi) - MathMax(lower, lo));
+         if(overlap <= 0.0)
+            continue;
+         double part = activity * overlap / range;
+         g_vol[b] += part;
+         g_buy[b] += part * fractionBuy;
+         g_sell[b] += part * (1.0 - fractionBuy);
+      }
+   }
+
+   total = 0.0;
+   peak = 0.0;
+   double totalBuy = 0.0;
+   double totalSell = 0.0;
+   int pocIndex = -1;
+
+   for(int b = 0; b < InpBins; b++)
+   {
+      total += g_vol[b];
+      totalBuy += g_buy[b];
+      totalSell += g_sell[b];
+      if(g_vol[b] > peak)
+      {
+         peak = g_vol[b];
+         pocIndex = b;
+      }
+   }
+
+   if(total <= 0.0 || pocIndex < 0)
+      return false;
+
+   buyPct = 100.0 * totalBuy / total;
+   sellPct = 100.0 * totalSell / total;
+   delta = buyPct - sellPct;
+   pocPrice = profileMin + (pocIndex + 0.5) * profileStep;
+
+   int left = pocIndex;
+   int right = pocIndex;
+   double captured = g_vol[pocIndex];
+   double target = 0.70 * total;
+
+   while(captured < target && (left > 0 || right < InpBins - 1))
+   {
+      double below = left > 0 ? g_vol[left - 1] : -1.0;
+      double above = right < InpBins - 1 ? g_vol[right + 1] : -1.0;
+      if(above >= below && right < InpBins - 1)
+      {
+         right++;
+         captured += g_vol[right];
+      }
+      else if(left > 0)
+      {
+         left--;
+         captured += g_vol[left];
+      }
+      else
+         break;
+   }
+
+   vahPrice = profileMin + (right + 1) * profileStep;
+   valPrice = profileMin + left * profileStep;
+   return true;
+}
+
+void CaptureSnapshot()
+{
+   if(g_file == INVALID_HANDLE)
+      return;
+
+   MqlTick tickBefore;
+   if(!SymbolInfoTick(_Symbol, tickBefore))
+      return;
+   if(!ValidateGeometry(tickBefore))
+      return;
+
+   long nowUtcSec = (long)TimeGMT();
+   if(!ValidateTickFreshness(tickBefore, nowUtcSec))
+      return;
+
+   if(tickBefore.time_msc <= g_lastCommittedTickMsc)
+      return;
+
+   datetime barTimeBefore = iTime(_Symbol, _Period, 0);
+   if(barTimeBefore <= 0)
+      return;
+
+   long captureStartUtcMsc = (long)TimeGMT() * 1000;
+   ulong startUs = GetMicrosecondCount();
+
+   double buyPct = 0.0, sellPct = 0.0, delta = 0.0;
+   double poc = 0.0, vah = 0.0, val = 0.0;
+   double low = 0.0, step = 0.0, peak = 0.0, total = 0.0;
+   int copiedBars = 0;
+
+   if(!CalculateProfile(
+      buyPct, sellPct, delta, poc, vah, val,
+      low, step, peak, total, copiedBars
+   ))
+      return;
+
+   ulong calcUs = GetMicrosecondCount() - startUs;
+   long profileCompleteUtcMsc = (long)TimeGMT() * 1000;
+
+   if((long)(calcUs / 1000) > InpMaxCaptureDurationMs)
+   {
+      Print("PV_RECORDER_V2_REJECT_SLOW_CAPTURE_US=", calcUs);
+      return;
+   }
+
+   // Re-read tick and active bar after profile calculation to reject mid-capture races.
+   MqlTick tickAfter;
+   if(!SymbolInfoTick(_Symbol, tickAfter))
+      return;
+   datetime barTimeAfter = iTime(_Symbol, _Period, 0);
+   if(tickAfter.time_msc != tickBefore.time_msc || barTimeAfter != barTimeBefore)
+   {
+      Print("PV_RECORDER_V2_REJECT_AMBIGUOUS_SNAPSHOT");
+      return;
+   }
+
+   long featureAvailableUtcMsc = MathMax(profileCompleteUtcMsc, captureStartUtcMsc + (long)(calcUs / 1000));
+
+   uint written = FileWrite(
+      g_file,
+      "PV_MEMORY_V2",
+      "OHLC_TICK_RANGE_V4_EST",
+      g_sessionId,
+      g_datasetId,
+      (string)tickBefore.time_msc,
+      (string)captureStartUtcMsc,
+      (string)profileCompleteUtcMsc,
+      (string)calcUs,
+      (string)featureAvailableUtcMsc,
+      (string)tickBefore.time_msc,
+      _Symbol,
+      EnumToString(_Period),
+      (string)barTimeBefore,
+      copiedBars,
+      DoubleToString(tickBefore.bid, _Digits),
+      DoubleToString(tickBefore.ask, _Digits),
+      DoubleToString(tickBefore.ask - tickBefore.bid, _Digits),
+      DoubleToString(buyPct, 5),
+      DoubleToString(sellPct, 5),
+      DoubleToString(delta, 5),
+      DoubleToString(poc, _Digits),
+      DoubleToString(vah, _Digits),
+      DoubleToString(val, _Digits),
+      DoubleToString(low, _Digits),
+      DoubleToString(step, 8),
+      InpBins,
+      DoubleToString(peak, 5),
+      DoubleToString(total, 5),
+      PackVector(g_buy, InpBins),
+      PackVector(g_sell, InpBins),
+      PackVector(g_vol, InpBins)
+   );
+
+   if(written == 0)
+   {
+      Print("PV_RECORDER_V2_WRITE_ERROR=", GetLastError());
+      return;
+   }
+
+   FileFlush(g_file);
+   if(!PersistWatermark(tickBefore.time_msc))
+      Print("PV_RECORDER_V2_WATERMARK_WARN=", GetLastError());
+
+   g_lastCommittedTickMsc = tickBefore.time_msc;
+   g_rows++;
+}
+
+int OnInit()
+{
+   if(InpProfileBars < 30 || InpProfileBars > 1000 ||
+      InpBins < 16 || InpBins > MAX_BINS ||
+      InpSampleSeconds < 1 || InpSampleSeconds > 60 ||
+      InpMaxCaptureDurationMs < 1 || InpMaxCaptureDurationMs > 5000)
+      return INIT_PARAMETERS_INCORRECT;
+
+   g_sessionId = GenerateSessionId();
+   if(!OpenRecorder())
+      return INIT_FAILED;
+
+   if(!EventSetTimer(InpSampleSeconds))
+   {
+      Print("PV_RECORDER_V2_TIMER_ERROR=", GetLastError());
+      FileClose(g_file);
+      g_file = INVALID_HANDLE;
+      ReleaseDatasetLock();
+      return INIT_FAILED;
+   }
+
+   CaptureSnapshot();
+   return INIT_SUCCEEDED;
+}
+
+void OnTimer()
+{
+   CaptureSnapshot();
+}
+
+void OnTick()
+{
+}
+
+void OnDeinit(const int reason)
+{
+   EventKillTimer();
+   if(g_file != INVALID_HANDLE)
+   {
+      FileFlush(g_file);
+      FileClose(g_file);
+      g_file = INVALID_HANDLE;
+   }
+   ReleaseDatasetLock();
+   Print("PV_RECORDER_V2_STOPPED rows=", g_rows, " reason=", reason);
+}

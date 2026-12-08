@@ -478,3 +478,134 @@ def test_torn_final_record_is_recoverable(
     append_jsonl(jsonl_path, {"prediction_id": "p4", "value": 4})
     after_append = read_jsonl(jsonl_path)
     assert [r["prediction_id"] for r in after_append] == ["p1", "p2", "p4"]
+
+    # D.9: Recovery evidence JSON with verified backup SHA256 must exist.
+    rec_files = list(tmp_path.glob("predictions.jsonl.torn.*.recovery.json"))
+    assert len(rec_files) == 1
+    rec_data = json.loads(rec_files[0].read_text(encoding="utf-8"))
+    assert rec_data["corrupt_sha256"] == rec_data["backup_sha256"]
+
+
+def test_lock_missing_or_unreadable_metadata_refuses_deletion(tmp_path: Path) -> None:
+    lock_path = tmp_path / "ShadowLoggerV10_2" / ".lock"
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    lock_path.write_text("CORRUPT_UNREADABLE_LOCK_METADATA", encoding="utf-8")
+
+    with pytest.raises(LoggerLockError, match="Lock metadata missing or unreadable"):
+        acquire_process_lock(lock_path)
+    assert lock_path.exists()
+
+
+def test_valid_json_missing_newline_restores_delimiter_under_lock(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    jsonl_path = tmp_path / "entries.jsonl"
+    jsonl_path.write_text('{"prediction_id": "p1"}\n{"prediction_id": "p2"}', encoding="utf-8")
+
+    with caplog.at_level(logging.WARNING):
+        records = read_jsonl(jsonl_path)
+
+    assert [r["prediction_id"] for r in records] == ["p1", "p2"]
+    assert "Restored missing trailing newline" in caplog.text
+    assert jsonl_path.read_bytes().endswith(b"\n")
+
+
+def test_symbol_default_and_clock_compatibility() -> None:
+    assert _v10_2.DEFAULT_BROKER_SYMBOL == "XAUUSD"
+    assert _v10_2.verify_symbol_consistency("XAUUSD", "XAUUSD", "XAUUSD") == "XAUUSD"
+    with pytest.raises(RuntimeError, match="SYMBOL_MISMATCH"):
+        _v10_2.verify_symbol_consistency("XAUUSD", "XAUUSDm")
+
+    res = SimpleNamespace(
+        policy="UNIX_UTC",
+        reference_tick_utc="2026-12-08T15:08:27+00:00",
+        reference_offset_seconds=0,
+    )
+    drift = _v10_2.verify_recorder_clock_compatibility(1796742507000, res)
+    assert drift < 1.0
+
+
+def test_strict_lifecycle_recovery_and_bounded_pending_states(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setattr(_v10_2, "OUTPUT", tmp_path)
+    run_dir = tmp_path / "run_strict"
+    run_dir.mkdir()
+    (run_dir / "manifest.json").write_text(
+        json.dumps({"schema": "PV_SHADOW_LOGGER_V10_2", "run_id": "run_strict"}),
+        encoding="utf-8",
+    )
+
+    # Duplicate prediction_id must fail closed.
+    pred_path = run_dir / "predictions.jsonl"
+    append_jsonl(
+        pred_path,
+        {
+            "prediction_id": "p_dup",
+            "run_id": "run_strict",
+            "symbol": "XAUUSD",
+            "prediction_server_msc": 10000,
+            "action": "BUY",
+            "extra_cost": 0.0,
+        },
+    )
+    append_jsonl(
+        pred_path,
+        {
+            "prediction_id": "p_dup",
+            "run_id": "run_strict",
+            "symbol": "XAUUSD",
+            "prediction_server_msc": 20000,
+            "action": "SELL",
+            "extra_cost": 0.0,
+        },
+    )
+    with pytest.raises(EvidenceCorruptionError, match="Duplicate prediction_id"):
+        recover_pending()
+
+    # Reset cleanly and test bounded terminal statuses + denominator accounting.
+    pred_path.unlink()
+    append_jsonl(
+        pred_path,
+        {
+            "prediction_id": "p_miss_entry",
+            "run_id": "run_strict",
+            "symbol": "XAUUSD",
+            "prediction_server_msc": 10000,
+            "action": "BUY",
+            "extra_cost": 0.0,
+        },
+    )
+    append_jsonl(
+        pred_path,
+        {
+            "prediction_id": "p_interrupted",
+            "run_id": "run_strict",
+            "symbol": "XAUUSD",
+            "prediction_server_msc": 10000,
+            "action": "SELL",
+            "extra_cost": 0.0,
+        },
+    )
+
+    pending = recover_pending()
+    assert set(pending.keys()) == {"p_miss_entry", "p_interrupted"}
+
+    # Missing entry data past ENTRY_TIMEOUT_MS settles p_miss_entry via process_pending.
+    process_pending({"p_miss_entry": pending["p_miss_entry"]}, {}, 10000 + 200_000)
+    pending.pop("p_miss_entry", None)
+
+    # Recorder interruption settles remaining stale pending prediction.
+    settled = _v10_2.mark_recorder_interruption(pending, 10000 + 500_000)
+    assert settled == ["p_interrupted"]
+    assert len(pending) == 0
+
+    accounting = _v10_2.compute_lifecycle_accounting(run_dir)
+    assert accounting["total_predictions"] == 2
+    assert accounting["settled_count"] == 2
+    assert accounting["pending_count"] == 0
+    assert accounting["denominator_preserved"] is True
+    assert accounting["status_counts"]["MISSING_ENTRY_DATA"] == 1
+    assert accounting["status_counts"]["RECORDER_INTERRUPTION"] == 1
