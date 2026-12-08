@@ -9,10 +9,15 @@ Purpose     : Unit test suite for Quantum Brain V10.2 Forward Shadow Logger
 from __future__ import annotations
 
 import json
+import logging
 import math
+import subprocess
 import sys
 import tempfile
+from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 import pytest
 import numpy as np
@@ -36,6 +41,11 @@ recover_pending = _v10_2.recover_pending
 process_pending = _v10_2.process_pending
 append_jsonl = _v10_2.append_jsonl
 read_jsonl = _v10_2.read_jsonl
+EvidenceCorruptionError = _v10_2.EvidenceCorruptionError
+LoggerLockError = _v10_2.LoggerLockError
+acquire_process_lock = _v10_2.acquire_process_lock
+release_process_lock = _v10_2.release_process_lock
+detect_broker_timestamp_offset = _v10_2.detect_broker_timestamp_offset
 ENTRY_SAFETY_DELAY_MS = _v10_2.ENTRY_SAFETY_DELAY_MS
 
 
@@ -227,7 +237,7 @@ def test_missing_settlement_data_timeout_and_exit_lag(monkeypatch: pytest.Monkey
 
 def test_malformed_jsonl_handling() -> None:
     """
-    Test reading jsonl with corrupt/malformed lines or invalid schema manifests.
+    Test reading jsonl with interior corrupt/malformed lines fails closed.
     """
     with tempfile.TemporaryDirectory() as tmpdir:
         run_dir = Path(tmpdir) / "run_malformed"
@@ -239,10 +249,8 @@ def test_malformed_jsonl_handling() -> None:
             f.write('NOT VALID JSON\n')
             f.write('{"another_valid": 123}\n')
 
-        records = read_jsonl(corrupt_path)
-        assert len(records) == 2
-        assert records[0]["valid"] is True
-        assert records[1]["another_valid"] == 123
+        with pytest.raises(EvidenceCorruptionError):
+            read_jsonl(corrupt_path)
 
 
 def test_quote_timestamp_ordering_safety_delay() -> None:
@@ -263,3 +271,210 @@ def test_quote_timestamp_ordering_safety_delay() -> None:
     assert candidate is not None
     assert candidate.timestamp >= earliest_allowed
     assert candidate.timestamp == 12500
+
+
+def test_shadow_logger_uses_auto_timestamp_detection() -> None:
+    now_epoch = datetime(2026, 10, 5, 12, 0, 0, tzinfo=timezone.utc).timestamp()
+
+    # Case 1: UNIX_UTC broker tick (offset = 0.0h)
+    utc_mt5 = mock.MagicMock()
+    utc_mt5.symbol_info_tick.return_value = SimpleNamespace(time=int(now_epoch) - 3)
+    offset_utc, res_utc = detect_broker_timestamp_offset(
+        "XAUUSDm",
+        mt5_api=utc_mt5,
+        now_epoch=now_epoch,
+    )
+    assert offset_utc == 0.0
+    assert res_utc.policy == "UNIX_UTC"
+    utc_mt5.symbol_info_tick.assert_called_once_with("XAUUSDm")
+
+    # Case 2: NY_CLOSE_SERVER_WALL_CLOCK during EDT (UTC+3 = 10800s -> +3.0h)
+    ny_mt5 = mock.MagicMock()
+    ny_mt5.symbol_info_tick.return_value = SimpleNamespace(
+        time=int(now_epoch) + 10800 - 4
+    )
+    offset_ny, res_ny = detect_broker_timestamp_offset(
+        "XAUUSDm",
+        mt5_api=ny_mt5,
+        now_epoch=now_epoch,
+    )
+    assert offset_ny == 3.0
+    assert res_ny.policy == "NY_CLOSE_SERVER_WALL_CLOCK"
+    ny_mt5.symbol_info_tick.assert_called_once_with("XAUUSDm")
+
+
+def test_shadow_logger_diagnostic_offset_mismatch_fails_closed(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setattr(_v10_2, "OUTPUT", tmp_path / "ShadowLoggerV10_2")
+    monkeypatch.setattr(
+        _v10_2,
+        "detect_broker_timestamp_offset",
+        lambda symbol: (
+            0.0,
+            SimpleNamespace(policy="UNIX_UTC", reference_offset_seconds=0),
+        ),
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["pulseviper_shadow_logger_v10_2.py", "--server-offset-hours", "3.0"],
+    )
+
+    with pytest.raises(RuntimeError, match="SERVER_OFFSET_DIAGNOSTIC_MISMATCH"):
+        _v10_2.main()
+
+
+def test_logger_lock_prevents_concurrent_runs(tmp_path: Path) -> None:
+    lock_path = tmp_path / "ShadowLoggerV10_2" / ".lock"
+    holder_code = (
+        "import sys, time\n"
+        "from pathlib import Path\n"
+        f"sys.path.insert(0, {str(REPO_ROOT)!r})\n"
+        f"sys.path.insert(0, {str(MI_DIR)!r})\n"
+        "import pulseviper_shadow_logger_v10_2 as m\n"
+        f"lock_path = Path({str(lock_path)!r})\n"
+        "m.acquire_process_lock(lock_path)\n"
+        "print('LOCKED', flush=True)\n"
+        "time.sleep(15)\n"
+    )
+    contender_code = (
+        "import sys\n"
+        "from pathlib import Path\n"
+        f"sys.path.insert(0, {str(REPO_ROOT)!r})\n"
+        f"sys.path.insert(0, {str(MI_DIR)!r})\n"
+        "import pulseviper_shadow_logger_v10_2 as m\n"
+        f"lock_path = Path({str(lock_path)!r})\n"
+        "try:\n"
+        "    m.acquire_process_lock(lock_path)\n"
+        "except m.LoggerLockError as exc:\n"
+        "    print(f'BLOCKED:{exc}', file=sys.stderr, flush=True)\n"
+        "    sys.exit(2)\n"
+    )
+
+    p1 = subprocess.Popen(
+        [sys.executable, "-c", holder_code],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        assert p1.stdout is not None
+        ready_line = p1.stdout.readline().strip()
+        assert ready_line == "LOCKED"
+
+        p2 = subprocess.run(
+            [sys.executable, "-c", contender_code],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        assert p2.returncode == 2
+        assert "Shadow logger already running" in p2.stderr
+    finally:
+        p1.kill()
+        p1.wait(timeout=5)
+
+
+def test_logger_lock_recovers_stale_dead_pid_and_cleans_on_exit(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    dead_proc = subprocess.run([sys.executable, "-c", "pass"], check=True)
+    assert dead_proc.returncode == 0
+
+    # Spawn Popen to read an expired PID guaranteed not running.
+    short = subprocess.Popen([sys.executable, "-c", "pass"])
+    dead_pid = short.pid
+    short.wait(timeout=5)
+
+    lock_path = tmp_path / "ShadowLoggerV10_2" / "run_001" / ".lock"
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    lock_path.write_text(json.dumps({"pid": dead_pid}), encoding="utf-8")
+
+    with caplog.at_level(logging.WARNING):
+        acquired = acquire_process_lock(lock_path)
+
+    assert acquired == lock_path
+    assert "Recovering stale shadow logger lock" in caplog.text
+    assert json.loads(lock_path.read_text(encoding="utf-8"))["pid"] > 0
+
+    release_process_lock(lock_path)
+    assert not lock_path.exists()
+
+    # Ownership check: release_process_lock must NOT remove a lock owned by a different token.
+    other_lock = tmp_path / "ShadowLoggerV10_2" / "other.lock"
+    other_lock.write_text(
+        json.dumps({"pid": 999999, "lock_token": "foreign-token"}),
+        encoding="utf-8",
+    )
+    release_process_lock(other_lock)
+    assert other_lock.exists()
+
+
+def test_interior_jsonl_corruption_halts_processing(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    run_dir = tmp_path / "run_interior_corrupt"
+    run_dir.mkdir()
+    (run_dir / "manifest.json").write_text(
+        json.dumps({"schema": "PV_SHADOW_LOGGER_V10_2"}),
+        encoding="utf-8",
+    )
+    pred_path = run_dir / "predictions.jsonl"
+    pred_path.write_text(
+        '{"prediction_id": "p1", "symbol": "XAUUSD", "prediction_server_msc": 1000, "action": "BUY", "extra_cost": 0.0}\n'
+        '{"prediction_id": CORRUPT_INTERIOR\n'
+        '{"prediction_id": "p2", "symbol": "XAUUSD", "prediction_server_msc": 2000, "action": "SELL", "extra_cost": 0.0}\n',
+        encoding="utf-8",
+    )
+
+    with pytest.raises(EvidenceCorruptionError, match="Interior JSONL corruption"):
+        read_jsonl(pred_path)
+
+    monkeypatch.setattr(_v10_2, "OUTPUT", tmp_path)
+    with pytest.raises(EvidenceCorruptionError, match="Interior JSONL corruption"):
+        recover_pending()
+
+    # Malformed complete final record WITH newline must block, not silently truncate.
+    nl_corrupt = tmp_path / "nl_corrupt.jsonl"
+    nl_corrupt.write_text('{"prediction_id": "p1"}\n{"bad_complete": \n', encoding="utf-8")
+    with pytest.raises(EvidenceCorruptionError, match="Newline-terminated final JSONL corruption"):
+        read_jsonl(nl_corrupt)
+
+    # Valid JSON with non-object schema must block.
+    bad_schema = tmp_path / "bad_schema.jsonl"
+    bad_schema.write_text('{"prediction_id": "p1"}\n[1, 2, 3]', encoding="utf-8")
+    with pytest.raises(EvidenceCorruptionError, match="Invalid JSONL record schema"):
+        read_jsonl(bad_schema)
+
+
+def test_torn_final_record_is_recoverable(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    jsonl_path = tmp_path / "predictions.jsonl"
+    append_jsonl(jsonl_path, {"prediction_id": "p1", "value": 1})
+    append_jsonl(jsonl_path, {"prediction_id": "p2", "value": 2})
+
+    torn_payload = '{"prediction_id": "p3_torn"'
+    with jsonl_path.open("a", encoding="utf-8") as handle:
+        handle.write(torn_payload)
+
+    with caplog.at_level(logging.WARNING):
+        records = read_jsonl(jsonl_path)
+
+    assert len(records) == 2
+    assert [r["prediction_id"] for r in records] == ["p1", "p2"]
+    assert "Torn final JSONL record (no trailing newline)" in caplog.text
+
+    backups = list(tmp_path.glob("predictions.jsonl.torn.*.bak"))
+    assert len(backups) == 1
+    assert backups[0].read_text(encoding="utf-8") == torn_payload
+
+    # Torn trailing bytes must have been truncated so future appends stay valid JSONL.
+    append_jsonl(jsonl_path, {"prediction_id": "p4", "value": 4})
+    after_append = read_jsonl(jsonl_path)
+    assert [r["prediction_id"] for r in after_append] == ["p1", "p2", "p4"]

@@ -28,9 +28,14 @@ from __future__ import annotations
 
 import argparse
 import csv
+import ctypes
+import hashlib
+import importlib
 import json
+import logging
 import math
 import os
+import sys
 import tempfile
 import time
 import uuid
@@ -53,6 +58,15 @@ import pulseviper_decision_intelligence_v7 as v7
 # ============================================================
 
 ROOT = Path(__file__).resolve().parents[2]
+
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+_mt5_forward_adapter: Any = importlib.import_module(
+    "02_AI.Adapters.mt5_read_only_forward_acquisition_adapter"
+)
+
+logger = logging.getLogger(__name__)
 
 DATA = ROOT / "01_Data" / "VolumeMemory"
 
@@ -114,6 +128,244 @@ class Pending:
 
 
 # ============================================================
+# EXCEPTIONS & PROCESS LOCK
+# ============================================================
+
+class EvidenceCorruptionError(RuntimeError):
+    """Raised when an interior JSONL record is malformed or corrupted."""
+
+
+class LoggerLockError(RuntimeError):
+    """Raised when another active logger process holds the exclusive lock."""
+
+
+_STILL_ACTIVE = 259
+_ERROR_ACCESS_DENIED = 5
+_PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+_OWNED_LOCK_TOKENS: dict[Path, str] = {}
+
+
+class _FILETIME(ctypes.Structure):
+    _fields_ = [
+        ("dwLowDateTime", ctypes.c_uint32),
+        ("dwHighDateTime", ctypes.c_uint32),
+    ]
+
+
+def _process_create_time_ns(pid: int) -> int | None:
+    if pid <= 0 or os.name != "nt":
+        return None
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    handle = kernel32.OpenProcess(
+        _PROCESS_QUERY_LIMITED_INFORMATION,
+        False,
+        int(pid),
+    )
+    if not handle:
+        return None
+    try:
+        creation = _FILETIME()
+        exit_ft = _FILETIME()
+        kernel_ft = _FILETIME()
+        user_ft = _FILETIME()
+        ok = kernel32.GetProcessTimes(
+            handle,
+            ctypes.byref(creation),
+            ctypes.byref(exit_ft),
+            ctypes.byref(kernel_ft),
+            ctypes.byref(user_ft),
+        )
+        if ok == 0:
+            return None
+        return (int(creation.dwHighDateTime) << 32) | int(creation.dwLowDateTime)
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def _is_pid_alive(
+    pid: int,
+    expected_create_time: int | None = None,
+) -> bool:
+    if pid <= 0:
+        return False
+
+    if os.name == "nt":
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        handle = kernel32.OpenProcess(
+            _PROCESS_QUERY_LIMITED_INFORMATION,
+            False,
+            int(pid),
+        )
+        if not handle:
+            # Fail closed on access denied (process exists under another privilege).
+            return ctypes.get_last_error() == _ERROR_ACCESS_DENIED
+        try:
+            exit_code = ctypes.c_ulong()
+            ok = kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code))
+            if ok == 0:
+                return False
+            if int(exit_code.value) != _STILL_ACTIVE:
+                return False
+            if expected_create_time is not None:
+                actual_create = _process_create_time_ns(pid)
+                if actual_create is not None and actual_create != expected_create_time:
+                    # OS recycled the PID for a newer process.
+                    return False
+            return True
+        finally:
+            kernel32.CloseHandle(handle)
+
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+
+
+def _read_lock_metadata(lock_path: Path) -> dict[str, Any] | None:
+    try:
+        raw = lock_path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    if not raw:
+        return None
+    try:
+        payload = json.loads(raw)
+        if isinstance(payload, dict) and "pid" in payload:
+            return payload
+    except (ValueError, TypeError):
+        pass
+    try:
+        return {"pid": int(raw.splitlines()[0].strip())}
+    except (ValueError, IndexError):
+        return None
+
+
+def _is_lock_owner_alive(metadata: dict[str, Any] | None) -> bool:
+    if metadata is None:
+        return False
+    try:
+        pid = int(metadata["pid"])
+    except (KeyError, TypeError, ValueError):
+        return False
+    expected_create = metadata.get("process_create_time_100ns")
+    expected_int = int(expected_create) if expected_create is not None else None
+    return _is_pid_alive(pid, expected_create_time=expected_int)
+
+
+def acquire_process_lock(lock_path: Path) -> Path:
+    """
+    Atomically acquire an exclusive PID lock file via os.O_CREAT | os.O_EXCL.
+
+    If a lock exists for a live PID, fail closed with LoggerLockError.
+    If a lock exists for a dead PID (or recycled PID), serialize recovery under
+    an exclusive `.recovery` guard so concurrent recoverers cannot create two owners.
+    """
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    lock_token = uuid.uuid4().hex
+    payload_dict: dict[str, Any] = {
+        "pid": os.getpid(),
+        "lock_token": lock_token,
+        "process_create_time_100ns": _process_create_time_ns(os.getpid()),
+        "created_at_utc": utc_now(),
+    }
+    payload = json.dumps(payload_dict, sort_keys=True).encode("utf-8")
+    recovery_path = lock_path.with_name(lock_path.name + ".recovery")
+
+    for _ in range(3):
+        try:
+            fd = os.open(
+                str(lock_path),
+                os.O_CREAT | os.O_EXCL | os.O_WRONLY,
+                0o600,
+            )
+        except FileExistsError:
+            metadata = _read_lock_metadata(lock_path)
+            if metadata is None:
+                # Brief grace window in case holder just created the file and is writing metadata.
+                time.sleep(0.05)
+                metadata = _read_lock_metadata(lock_path)
+
+            if _is_lock_owner_alive(metadata):
+                raise LoggerLockError(
+                    f"Shadow logger already running (pid={metadata.get('pid') if metadata else 'unknown'}, lock={lock_path})"
+                )
+
+            # Serialize stale-lock cleanup with an exclusive recovery guard.
+            try:
+                rec_fd = os.open(
+                    str(recovery_path),
+                    os.O_CREAT | os.O_EXCL | os.O_WRONLY,
+                    0o600,
+                )
+            except FileExistsError:
+                time.sleep(0.05)
+                continue
+
+            try:
+                # Re-verify inside recovery guard that lock was not replaced by a live owner.
+                current_meta = _read_lock_metadata(lock_path)
+                if _is_lock_owner_alive(current_meta):
+                    raise LoggerLockError(
+                        f"Shadow logger already running (pid={current_meta.get('pid') if current_meta else 'unknown'}, lock={lock_path})"
+                    )
+                stale_pid = current_meta.get("pid") if current_meta else None
+                logger.warning(
+                    "Recovering stale shadow logger lock (dead pid=%s, lock=%s)",
+                    stale_pid,
+                    lock_path,
+                )
+                print(
+                    f"STALE_LOCK_RECOVERED PID={stale_pid} LOCK={lock_path}",
+                    flush=True,
+                )
+                try:
+                    lock_path.unlink()
+                except FileNotFoundError:
+                    pass
+            finally:
+                os.close(rec_fd)
+                try:
+                    recovery_path.unlink()
+                except FileNotFoundError:
+                    pass
+            continue
+
+        try:
+            os.write(fd, payload)
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        _OWNED_LOCK_TOKENS[lock_path.resolve()] = lock_token
+        return lock_path
+
+    raise LoggerLockError(f"Unable to acquire exclusive lock: {lock_path}")
+
+
+def release_process_lock(lock_path: Path) -> None:
+    resolved = lock_path.resolve()
+    owned_token = _OWNED_LOCK_TOKENS.get(resolved)
+    if owned_token is None:
+        return
+    try:
+        metadata = _read_lock_metadata(lock_path)
+        if metadata is None:
+            return
+        if (
+            metadata.get("pid") == os.getpid()
+            and metadata.get("lock_token") == owned_token
+        ):
+            lock_path.unlink(missing_ok=True)
+            _OWNED_LOCK_TOKENS.pop(resolved, None)
+    except OSError:
+        pass
+
+
+# ============================================================
 # GENERAL HELPERS
 # ============================================================
 
@@ -146,25 +398,71 @@ def read_jsonl(path: Path) -> list[dict[str, Any]]:
     if not path.is_file():
         return []
 
+    raw_bytes = path.read_bytes()
+    if not raw_bytes:
+        return []
+
+    raw_lines = raw_bytes.splitlines(keepends=True)
+    non_empty_indices = [
+        idx for idx, raw_line in enumerate(raw_lines) if raw_line.strip()
+    ]
+    if not non_empty_indices:
+        return []
+
+    last_non_empty_idx = non_empty_indices[-1]
     result: list[dict[str, Any]] = []
+    offset = 0
 
-    with path.open(
-        "r", encoding="utf-8"
-    ) as handle:
-        for line in handle:
-            if not line.strip():
-                continue
+    for idx, raw_line in enumerate(raw_lines):
+        line_len = len(raw_line)
+        if not raw_line.strip():
+            offset += line_len
+            continue
 
-            try:
-                value = json.loads(line)
+        try:
+            text = raw_line.decode("utf-8")
+            value = json.loads(text)
+            if not isinstance(value, dict):
+                raise EvidenceCorruptionError(
+                    f"Invalid JSONL record schema in {path} at line {idx + 1}: expected JSON object"
+                )
+            result.append(value)
+        except EvidenceCorruptionError:
+            raise
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            has_newline = raw_line.endswith((b"\n", b"\r"))
+            if idx < last_non_empty_idx or has_newline:
+                kind = "Interior" if idx < last_non_empty_idx else "Newline-terminated final"
+                raise EvidenceCorruptionError(
+                    f"{kind} JSONL corruption in {path} at line {idx + 1}: {exc}"
+                ) from exc
 
-                if isinstance(value, dict):
-                    result.append(value)
+            torn_bytes = raw_bytes[offset:]
+            torn_sha256 = hashlib.sha256(torn_bytes).hexdigest()
+            backup_path = path.with_name(
+                f"{path.name}.torn.{torn_sha256[:12]}.bak"
+            )
+            backup_path.write_bytes(torn_bytes)
+            logger.warning(
+                "Torn final JSONL record (no trailing newline) in %s at line %d; preserved %d bytes in %s (sha256=%s) before truncating (%s)",
+                path,
+                idx + 1,
+                len(torn_bytes),
+                backup_path,
+                torn_sha256,
+                exc,
+            )
+            print(
+                f"TORN_FINAL_RECORD_RECOVERED PATH={path} LINE={idx + 1} BACKUP={backup_path} SHA256={torn_sha256}",
+                flush=True,
+            )
+            with path.open("r+b") as handle:
+                handle.truncate(offset)
+                handle.flush()
+                os.fsync(handle.fileno())
+            break
 
-            except json.JSONDecodeError:
-                # Ignore a torn final record. Completed
-                # records remain recoverable.
-                continue
+        offset += line_len
 
     return result
 
@@ -193,6 +491,40 @@ def read_csv_stable(
     raise RuntimeError(
         f"File changed during read: {path}"
     )
+
+
+def detect_broker_timestamp_offset(
+    symbol: str = "XAUUSDm",
+    *,
+    mt5_api: Any | None = None,
+    now_epoch: float | None = None,
+) -> tuple[float, Any]:
+    """
+    Detect broker server UTC offset via the fail-closed MT5 forward acquisition
+    adapter (`detect_timestamp_basis_from_tick`).
+    """
+    api = mt5_api
+    if api is None:
+        api = importlib.import_module("MetaTrader5")
+
+    tick = api.symbol_info_tick(symbol)
+    if tick is None and hasattr(api, "initialize"):
+        if api.initialize():
+            tick = api.symbol_info_tick(symbol)
+
+    if tick is None:
+        raise RuntimeError(f"MT5_TICK_UNAVAILABLE:{symbol}")
+
+    raw_tick_epoch = int(getattr(tick, "time", 0) or 0)
+    if raw_tick_epoch <= 0:
+        raise RuntimeError(f"MT5_TICK_INVALID_TIME:{symbol}")
+
+    resolution = _mt5_forward_adapter.detect_timestamp_basis_from_tick(
+        raw_tick_epoch=raw_tick_epoch,
+        now_epoch=time.time() if now_epoch is None else float(now_epoch),
+    )
+    offset_hours = float(resolution.reference_offset_seconds) / 3600.0
+    return offset_hours, resolution
 
 
 def server_now_ms(
@@ -843,7 +1175,14 @@ def main() -> None:
     parser.add_argument(
         "--server-offset-hours",
         type=float,
-        required=True,
+        default=None,
+        help="Optional fail-closed diagnostic check against auto-detected broker offset.",
+    )
+
+    parser.add_argument(
+        "--symbol",
+        type=str,
+        default="XAUUSDm",
     )
 
     parser.add_argument(
@@ -867,10 +1206,13 @@ def main() -> None:
     args = parser.parse_args()
 
     if (
-        not math.isfinite(
-            args.server_offset_hours
+        (
+            args.server_offset_hours is not None
+            and (
+                not math.isfinite(args.server_offset_hours)
+                or not -12 <= args.server_offset_hours <= 14
+            )
         )
-        or not -12 <= args.server_offset_hours <= 14
         or not math.isfinite(
             args.extra_cost
         )
@@ -888,349 +1230,387 @@ def main() -> None:
         exist_ok=True,
     )
 
-    checkpoint_id, names = (
-        v7.checkpoint_schema()
-    )
-
-    # Recover unfinished events from prior V10.2 runs.
-    pending = recover_pending()
-
-    print("PV_SHADOW_LOGGER=V10.2")
-    print(
-        f"RECOVERED_PENDING={len(pending)}"
-    )
-
-    # Fixed training at startup.
-    model, errors, training_info = (
-        train_frozen_model(names)
-    )
-
-    latest = latest_live_feature(
-        names
-    )
-
-    if latest is None:
-        print("STATUS=NO_LIVE_FEATURES")
-        return
-
-    # High watermark prevents historical backfill.
-    high_watermark = latest[1]
-
-    run_id = (
-        datetime.now(
-            timezone.utc
-        ).strftime("%Y%m%dT%H%M%SZ")
-        + "_"
-        + uuid.uuid4().hex[:8]
-    )
-
-    directory = OUTPUT / run_id
-
-    directory.mkdir(
-        parents=True,
-        exist_ok=False,
-    )
-
-    manifest: dict[str, Any] = {
-        "schema": "PV_SHADOW_LOGGER_V10_2",
-        "run_id": run_id,
-        "created_at_utc": utc_now(),
-        "checkpoint_id": checkpoint_id,
-        "feature_dimensions": len(names),
-        "startup_high_watermark_msc":
-            high_watermark,
-        "server_offset_hours":
-            args.server_offset_hours,
-        "extra_cost": args.extra_cost,
-        "risk_multiplier":
-            args.risk_multiplier,
-        "calibration_buy_mae":
-            float(errors[0]),
-        "calibration_sell_mae":
-            float(errors[1]),
-        "training": training_info,
-        "model_refitted_during_run": False,
-        "model_promoted": False,
-        "trading_enabled": False,
-    }
-
-    (directory / "manifest.json").write_text(
-        json.dumps(
-            manifest,
-            indent=2,
-        ),
-        encoding="utf-8",
-    )
-
-    prediction_path = (
-        directory / "predictions.jsonl"
-    )
-
-    offset = (
-        args.server_offset_hours
-    )
-
-    last_minute: dict[str, int] = {}
-    last_warning = ""
-
-    print(f"CHECKPOINT_ID={checkpoint_id}")
-    print(
-        f"TRAIN_SAMPLES="
-        f"{training_info['train_samples']}"
-    )
-    print(
-        f"CALIBRATION_SAMPLES="
-        f"{training_info['calibration_samples']}"
-    )
-    print(
-        f"CALIBRATION_BUY_MAE={errors[0]:.5f}"
-    )
-    print(
-        f"CALIBRATION_SELL_MAE={errors[1]:.5f}"
-    )
-    print(f"RUN_ID={run_id}")
-    print(f"OUTPUT={directory}")
-    print("BACKFILL_ENABLED=NO")
-    print("TRADING_ENABLED=NO")
-    print("STATUS=RUNNING_PRESS_CTRL_C_TO_STOP")
+    try:
+        global_lock = acquire_process_lock(OUTPUT / ".lock")
+    except LoggerLockError as exc:
+        print(f"LOCK_ERROR={exc}", flush=True)
+        raise SystemExit(2) from exc
+    run_lock: Path | None = None
+    pending: dict[str, Pending] = {}
+    directory: Path | None = None
+    clean_shutdown = False
 
     try:
-        while True:
-            try:
-                current_server = (
-                    server_now_ms(offset)
-                )
-
-                quotes_by_symbol = (
-                    read_quotes()
-                )
-
-                # Settle old events first.
-                process_pending(
-                    pending,
-                    quotes_by_symbol,
-                    current_server,
-                )
-
-                latest = latest_live_feature(
-                    names
-                )
-
-                if latest is None:
-                    time.sleep(
-                        args.poll_seconds
-                    )
-                    continue
-
-                symbol, timestamp, vector = (
-                    latest
-                )
-
-                if timestamp <= high_watermark:
-                    time.sleep(
-                        args.poll_seconds
-                    )
-                    continue
-
-                series = quotes_by_symbol.get(
-                    symbol, []
-                )
-
-                if not series:
-                    time.sleep(
-                        args.poll_seconds
-                    )
-                    continue
-
-                recorder_latest = (
-                    series[-1].timestamp
-                )
-
-                feature_age = (
-                    current_server - timestamp
-                )
-
-                recorder_age = (
-                    current_server - recorder_latest
-                )
-
-                feature_gap = (
-                    recorder_latest - timestamp
-                )
-
-                # Allow up to 3s apparent clock jitter,
-                # but never allow old/stale inputs.
-                valid = (
-                    -3000 <= recorder_age
-                    <= MAX_RECORDER_AGE_MS
-                    and -3000 <= feature_age
-                    <= MAX_FEATURE_AGE_MS
-                    and 0 <= feature_gap
-                    <= MAX_FEATURE_QUOTE_GAP_MS
-                )
-
-                if not valid:
-                    status = (
-                        "STALE_OR_MISALIGNED "
-                        f"RECORDER_AGE_MS={recorder_age} "
-                        f"FEATURE_AGE_MS={feature_age} "
-                        f"FEATURE_GAP_MS={feature_gap}"
-                    )
-
-                    if status != last_warning:
-                        print(
-                            status,
-                            flush=True,
-                        )
-                        last_warning = status
-
-                    time.sleep(
-                        args.poll_seconds
-                    )
-                    continue
-
-                minute_key = (
-                    timestamp // 60_000
-                )
-
-                if (
-                    last_minute.get(symbol)
-                    == minute_key
-                ):
-                    high_watermark = timestamp
-                    time.sleep(
-                        args.poll_seconds
-                    )
-                    continue
-
-                estimate = np.asarray(
-                    model.predict(
-                        vector.reshape(1, -1)
-                    )[0],
-                    dtype=np.float64,
-                )
-
-                buy = float(
-                    estimate[0]
-                )
-                sell = float(
-                    estimate[1]
-                )
-
-                action, reason = choose_action(
-                    buy,
-                    sell,
-                    float(errors[0]),
-                    float(errors[1]),
-                    args.extra_cost,
-                    args.risk_multiplier,
-                )
-
-                # Anchor prediction to the actual
-                # server-adjusted time at publication.
-                prediction_time = (
-                    server_now_ms(offset)
-                )
-
-                identity = (
-                    uuid.uuid4().hex
-                )
-
-                event: dict[str, Any] = {
-                    "schema":
-                        "PV_SHADOW_PREDICTION_V10_2",
-                    "prediction_id":
-                        identity,
-                    "run_id": run_id,
-                    "recorded_at_utc":
-                        utc_now(),
-                    "symbol": symbol,
-                    "feature_timestamp_msc":
-                        timestamp,
-                    "prediction_server_msc":
-                        prediction_time,
-                    "estimated_buy_raw":
-                        buy,
-                    "estimated_sell_raw":
-                        sell,
-                    "calibration_buy_mae":
-                        float(errors[0]),
-                    "calibration_sell_mae":
-                        float(errors[1]),
-                    "action": action,
-                    "reason": reason,
-                    "extra_cost":
-                        args.extra_cost,
-                    "risk_multiplier":
-                        args.risk_multiplier,
-                    "feature_age_ms":
-                        feature_age,
-                    "recorder_age_ms":
-                        recorder_age,
-                    "outcome_known_at_decision":
-                        False,
-                    "trading_enabled":
-                        False,
-                }
-
-                # Durable prediction BEFORE entry.
-                append_jsonl(
-                    prediction_path,
-                    event,
-                )
-
-                pending[identity] = Pending(
-                    prediction_id=identity,
-                    directory=directory,
-                    symbol=symbol,
-                    prediction_server_msc=
-                        prediction_time,
-                    action=action,
-                    extra_cost=args.extra_cost,
-                )
-
-                high_watermark = timestamp
-                last_minute[symbol] = (
-                    minute_key
-                )
-
-                print(
-                    "SHADOW_PREDICTION "
-                    f"ID={identity[:8]} "
-                    f"FEATURE_TIME={timestamp} "
-                    f"PREDICTION_TIME={prediction_time} "
-                    f"ACTION={action} "
-                    f"REASON={reason} "
-                    f"BUY_EST={buy:+.5f} "
-                    f"SELL_EST={sell:+.5f}",
-                    flush=True,
-                )
-
-            except (
-                OSError,
-                ValueError,
-                RuntimeError,
-                KeyError,
-                csv.Error,
-            ) as exc:
-                print(
-                    "SHADOW_WARNING="
-                    f"{type(exc).__name__}: "
-                    f"{exc}",
-                    flush=True,
-                )
-
-            time.sleep(
-                args.poll_seconds
+        detected_offset, basis_resolution = detect_broker_timestamp_offset(
+            args.symbol
+        )
+        if (
+            args.server_offset_hours is not None
+            and abs(args.server_offset_hours - detected_offset) > 1e-6
+        ):
+            raise RuntimeError(
+                "SERVER_OFFSET_DIAGNOSTIC_MISMATCH:"
+                f"cli={args.server_offset_hours}:"
+                f"detected={detected_offset}:"
+                f"policy={basis_resolution.policy}"
             )
 
-    except KeyboardInterrupt:
-        print("\nSHADOW_LOGGER_STOPPED=YES")
-        print(
-            f"UNSETTLED_PREDICTIONS={len(pending)}"
+        checkpoint_id, names = (
+            v7.checkpoint_schema()
         )
+
+        # Recover unfinished events from prior V10.2 runs.
+        pending = recover_pending()
+
+        print("PV_SHADOW_LOGGER=V10.2")
+        print(
+            f"TIMESTAMP_BASIS={basis_resolution.policy} "
+            f"DETECTED_OFFSET_HOURS={detected_offset:+.2f}"
+        )
+        print(
+            f"RECOVERED_PENDING={len(pending)}"
+        )
+
+        # Fixed training at startup.
+        model, errors, training_info = (
+            train_frozen_model(names)
+        )
+
+        latest = latest_live_feature(
+            names
+        )
+
+        if latest is None:
+            print("STATUS=NO_LIVE_FEATURES")
+            clean_shutdown = True
+            return
+
+        # High watermark prevents historical backfill.
+        high_watermark = latest[1]
+
+        run_id = (
+            datetime.now(
+                timezone.utc
+            ).strftime("%Y%m%dT%H%M%SZ")
+            + "_"
+            + uuid.uuid4().hex[:8]
+        )
+
+        directory = OUTPUT / run_id
+
+        directory.mkdir(
+            parents=True,
+            exist_ok=False,
+        )
+
+        run_lock = acquire_process_lock(directory / ".lock")
+
+        manifest: dict[str, Any] = {
+            "schema": "PV_SHADOW_LOGGER_V10_2",
+            "run_id": run_id,
+            "created_at_utc": utc_now(),
+            "checkpoint_id": checkpoint_id,
+            "feature_dimensions": len(names),
+            "startup_high_watermark_msc":
+                high_watermark,
+            "timestamp_basis_policy":
+                basis_resolution.policy,
+            "server_offset_hours":
+                detected_offset,
+            "extra_cost": args.extra_cost,
+            "risk_multiplier":
+                args.risk_multiplier,
+            "calibration_buy_mae":
+                float(errors[0]),
+            "calibration_sell_mae":
+                float(errors[1]),
+            "training": training_info,
+            "model_refitted_during_run": False,
+            "model_promoted": False,
+            "trading_enabled": False,
+        }
+
+        (directory / "manifest.json").write_text(
+            json.dumps(
+                manifest,
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+
+        prediction_path = (
+            directory / "predictions.jsonl"
+        )
+
+        offset = detected_offset
+
+        last_minute: dict[str, int] = {}
+        last_warning = ""
+
+        print(f"CHECKPOINT_ID={checkpoint_id}")
+        print(
+            f"TRAIN_SAMPLES="
+            f"{training_info['train_samples']}"
+        )
+        print(
+            f"CALIBRATION_SAMPLES="
+            f"{training_info['calibration_samples']}"
+        )
+        print(
+            f"CALIBRATION_BUY_MAE={errors[0]:.5f}"
+        )
+        print(
+            f"CALIBRATION_SELL_MAE={errors[1]:.5f}"
+        )
+        print(f"RUN_ID={run_id}")
         print(f"OUTPUT={directory}")
+        print("BACKFILL_ENABLED=NO")
         print("TRADING_ENABLED=NO")
+        print("STATUS=RUNNING_PRESS_CTRL_C_TO_STOP")
+
+        try:
+            while True:
+                try:
+                    current_server = (
+                        server_now_ms(offset)
+                    )
+
+                    quotes_by_symbol = (
+                        read_quotes()
+                    )
+
+                    # Settle old events first.
+                    process_pending(
+                        pending,
+                        quotes_by_symbol,
+                        current_server,
+                    )
+
+                    latest = latest_live_feature(
+                        names
+                    )
+
+                    if latest is None:
+                        time.sleep(
+                            args.poll_seconds
+                        )
+                        continue
+
+                    symbol, timestamp, vector = (
+                        latest
+                    )
+
+                    if timestamp <= high_watermark:
+                        time.sleep(
+                            args.poll_seconds
+                        )
+                        continue
+
+                    series = quotes_by_symbol.get(
+                        symbol, []
+                    )
+
+                    if not series:
+                        time.sleep(
+                            args.poll_seconds
+                        )
+                        continue
+
+                    recorder_latest = (
+                        series[-1].timestamp
+                    )
+
+                    feature_age = (
+                        current_server - timestamp
+                    )
+
+                    recorder_age = (
+                        current_server - recorder_latest
+                    )
+
+                    feature_gap = (
+                        recorder_latest - timestamp
+                    )
+
+                    # Allow up to 3s apparent clock jitter,
+                    # but never allow old/stale inputs.
+                    valid = (
+                        -3000 <= recorder_age
+                        <= MAX_RECORDER_AGE_MS
+                        and -3000 <= feature_age
+                        <= MAX_FEATURE_AGE_MS
+                        and 0 <= feature_gap
+                        <= MAX_FEATURE_QUOTE_GAP_MS
+                    )
+
+                    if not valid:
+                        status = (
+                            "STALE_OR_MISALIGNED "
+                            f"RECORDER_AGE_MS={recorder_age} "
+                            f"FEATURE_AGE_MS={feature_age} "
+                            f"FEATURE_GAP_MS={feature_gap}"
+                        )
+
+                        if status != last_warning:
+                            print(
+                                status,
+                                flush=True,
+                            )
+                            last_warning = status
+
+                        time.sleep(
+                            args.poll_seconds
+                        )
+                        continue
+
+                    minute_key = (
+                        timestamp // 60_000
+                    )
+
+                    if (
+                        last_minute.get(symbol)
+                        == minute_key
+                    ):
+                        high_watermark = timestamp
+                        time.sleep(
+                            args.poll_seconds
+                        )
+                        continue
+
+                    estimate = np.asarray(
+                        model.predict(
+                            vector.reshape(1, -1)
+                        )[0],
+                        dtype=np.float64,
+                    )
+
+                    buy = float(
+                        estimate[0]
+                    )
+                    sell = float(
+                        estimate[1]
+                    )
+
+                    action, reason = choose_action(
+                        buy,
+                        sell,
+                        float(errors[0]),
+                        float(errors[1]),
+                        args.extra_cost,
+                        args.risk_multiplier,
+                    )
+
+                    # Anchor prediction to the actual
+                    # server-adjusted time at publication.
+                    prediction_time = (
+                        server_now_ms(offset)
+                    )
+
+                    identity = (
+                        uuid.uuid4().hex
+                    )
+
+                    event: dict[str, Any] = {
+                        "schema":
+                            "PV_SHADOW_PREDICTION_V10_2",
+                        "prediction_id":
+                            identity,
+                        "run_id": run_id,
+                        "recorded_at_utc":
+                            utc_now(),
+                        "symbol": symbol,
+                        "feature_timestamp_msc":
+                            timestamp,
+                        "prediction_server_msc":
+                            prediction_time,
+                        "estimated_buy_raw":
+                            buy,
+                        "estimated_sell_raw":
+                            sell,
+                        "calibration_buy_mae":
+                            float(errors[0]),
+                        "calibration_sell_mae":
+                            float(errors[1]),
+                        "action": action,
+                        "reason": reason,
+                        "extra_cost":
+                            args.extra_cost,
+                        "risk_multiplier":
+                            args.risk_multiplier,
+                        "feature_age_ms":
+                            feature_age,
+                        "recorder_age_ms":
+                            recorder_age,
+                        "outcome_known_at_decision":
+                            False,
+                        "trading_enabled":
+                            False,
+                    }
+
+                    # Durable prediction BEFORE entry.
+                    append_jsonl(
+                        prediction_path,
+                        event,
+                    )
+
+                    pending[identity] = Pending(
+                        prediction_id=identity,
+                        directory=directory,
+                        symbol=symbol,
+                        prediction_server_msc=
+                            prediction_time,
+                        action=action,
+                        extra_cost=args.extra_cost,
+                    )
+
+                    high_watermark = timestamp
+                    last_minute[symbol] = (
+                        minute_key
+                    )
+
+                    print(
+                        "SHADOW_PREDICTION "
+                        f"ID={identity[:8]} "
+                        f"FEATURE_TIME={timestamp} "
+                        f"PREDICTION_TIME={prediction_time} "
+                        f"ACTION={action} "
+                        f"REASON={reason} "
+                        f"BUY_EST={buy:+.5f} "
+                        f"SELL_EST={sell:+.5f}",
+                        flush=True,
+                    )
+
+                except (
+                    OSError,
+                    ValueError,
+                    RuntimeError,
+                    KeyError,
+                    csv.Error,
+                ) as exc:
+                    print(
+                        "SHADOW_WARNING="
+                        f"{type(exc).__name__}: "
+                        f"{exc}",
+                        flush=True,
+                    )
+
+                time.sleep(
+                    args.poll_seconds
+                )
+
+        except KeyboardInterrupt:
+            clean_shutdown = True
+            print("\nSHADOW_LOGGER_STOPPED=YES")
+            print(
+                f"UNSETTLED_PREDICTIONS={len(pending)}"
+            )
+            print(f"OUTPUT={directory}")
+            print("TRADING_ENABLED=NO")
+    finally:
+        if clean_shutdown:
+            if run_lock is not None:
+                release_process_lock(run_lock)
+            release_process_lock(global_lock)
 
 
 if __name__ == "__main__":
