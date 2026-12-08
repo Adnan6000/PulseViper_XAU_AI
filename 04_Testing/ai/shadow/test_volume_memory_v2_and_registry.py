@@ -189,6 +189,9 @@ def test_recorder_and_python_timestamp_compatibility() -> None:
 
 
 def test_immutable_model_artifact_persistence_and_tamper_detection(tmp_path: Path) -> None:
+    csv_path = tmp_path / "synthetic_v2.csv"
+    csv_path.write_text("col1\n1\n", encoding="utf-8")
+
     registry = reg.DatasetRegistry()
     registry.register(
         reg.DatasetRecord(
@@ -198,12 +201,15 @@ def test_immutable_model_artifact_persistence_and_tamper_detection(tmp_path: Pat
             symbol="XAUUSD",
             timeframe="PERIOD_M1",
             sha256="synthetic_sha",
-            size_bytes=1024,
+            size_bytes=csv_path.stat().st_size,
             row_count=100,
             date_range=("2026-12-08T00:00:00Z", "2026-12-08T01:00:00Z"),
             training_authorized=True,
             calibration_authorized=True,
             validation_authorized=False,
+            canonical_path=csv_path,
+            config_fingerprint="cfg_fp_synthetic",
+            session_id="sess_synthetic",
         )
     )
 
@@ -236,3 +242,148 @@ def test_immutable_model_artifact_persistence_and_tamper_detection(tmp_path: Pat
     (artifact_dir / "models.joblib").write_bytes(b"corrupted_model_bytes")
     with pytest.raises(reg.ArtifactIntegrityError, match="ARTIFACT_SHA256_MISMATCH"):
         reg.load_and_verify_model_artifact(artifact_dir)
+
+
+def test_registry_file_binding_substitution_checksum_and_replacement(tmp_path: Path) -> None:
+    import hashlib
+
+    registry = reg.DatasetRegistry()
+    csv_path = tmp_path / "v2_obs.csv"
+    csv_path.write_text("col1,col2\n1,2\n", encoding="utf-8")
+    actual_sha = hashlib.sha256(csv_path.read_bytes()).hexdigest()
+    actual_size = csv_path.stat().st_size
+
+    # Inconsistent flags (HISTORICAL_EVIDENCE_ONLY with training_authorized=True) must fail.
+    with pytest.raises(reg.DatasetAuthorizationError, match="INCONSISTENT_AUTHORIZATION_FLAGS"):
+        registry.register(
+            reg.DatasetRecord(
+                dataset_id="BAD_HIST",
+                classification=reg.CLASS_HISTORICAL_EVIDENCE_ONLY,
+                schema_version="PV_MEMORY_V1",
+                symbol="XAUUSD",
+                timeframe="PERIOD_M1",
+                sha256=actual_sha,
+                size_bytes=actual_size,
+                row_count=1,
+                date_range=("a", "b"),
+                training_authorized=True,
+                calibration_authorized=False,
+                validation_authorized=False,
+            )
+        )
+
+    rec = reg.DatasetRecord(
+        dataset_id="PV_V2_BOUND_TEST",
+        classification=reg.CLASS_V2_AUTHORIZED_RESEARCH,
+        schema_version="PV_MEMORY_V2",
+        symbol="XAUUSD",
+        timeframe="PERIOD_M1",
+        sha256=actual_sha,
+        size_bytes=actual_size,
+        row_count=1,
+        date_range=("2026-12-08T00:00:00Z", "2026-12-08T00:01:00Z"),
+        training_authorized=True,
+        calibration_authorized=True,
+        validation_authorized=False,
+        canonical_path=csv_path,
+        config_fingerprint="cfg_fp_1",
+        session_id="sess_1",
+    )
+    registry.register(rec)
+
+    # Silent replacement of existing authority record must fail.
+    with pytest.raises(reg.DatasetAuthorizationError, match="DATASET_ALREADY_REGISTERED"):
+        registry.register(rec)
+
+    # Path substitution must fail.
+    alt_path = tmp_path / "other.csv"
+    alt_path.write_bytes(csv_path.read_bytes())
+    with pytest.raises(reg.DatasetAuthorizationError, match="DATASET_PATH_SUBSTITUTION"):
+        registry.load_authorized_csv("PV_V2_BOUND_TEST", alt_path, "TRAINING")
+
+    # Valid path + hash loads cleanly.
+    df = registry.load_authorized_csv("PV_V2_BOUND_TEST", csv_path, "TRAINING")
+    assert len(df) == 1
+
+    # Checksum/size tamper must fail.
+    csv_path.write_text("col1,col2\n9,9\n", encoding="utf-8")
+    with pytest.raises(reg.DatasetAuthorizationError, match="DATASET_SHA256_MISMATCH"):
+        registry.load_authorized_csv("PV_V2_BOUND_TEST", csv_path, "TRAINING")
+
+
+def test_timestamp_precision_clock_jump_and_second_boundary() -> None:
+    manifest = _sample_manifest()
+
+    # Second-boundary crossing with conservative upper bound passes.
+    boundary_row = _sample_v2_row(tick_msc=1796742507900)
+    boundary_row["capture_start_utc_msc"] = 1796742507000
+    boundary_row["calc_duration_us"] = 25000  # 25ms
+    boundary_row["profile_complete_utc_msc"] = 1796742508999
+    boundary_row["feature_available_utc_msc"] = 1796742508999
+    assert reg.validate_v2_observation_row(boundary_row, manifest=manifest) == 1796742507900
+
+    # Clock jump backwards fails.
+    jump_row = _sample_v2_row()
+    jump_row["profile_complete_utc_msc"] = jump_row["capture_start_utc_msc"] - 1000
+    with pytest.raises(reg.RecorderContractError, match="CAUSAL_FEATURE_AVAILABILITY_VIOLATION"):
+        reg.validate_v2_observation_row(jump_row, manifest=manifest)
+
+    # Feature availability preceding capture_start + ceil(calc_us / 1000) fails.
+    early_row = _sample_v2_row()
+    early_row["calc_duration_us"] = 50_000  # 50ms
+    early_row["profile_complete_utc_msc"] = early_row["capture_start_utc_msc"] + 10
+    early_row["feature_available_utc_msc"] = early_row["capture_start_utc_msc"] + 10
+    with pytest.raises(reg.RecorderContractError, match="FEATURE_AVAILABILITY_PRECEDES_CALCULATION"):
+        reg.validate_v2_observation_row(early_row, manifest=manifest)
+
+
+def test_reconcile_v2_csv_tail_and_watermark_restart_safety(tmp_path: Path) -> None:
+    csv_path = tmp_path / "obs_v2.csv"
+    wm_path = tmp_path / "obs_v2.watermark"
+    csv_path.write_text(
+        "schema_version,c1,c2,c3,c4,c5,c6,c7,c8,tick_server_msc\n"
+        "PV_MEMORY_V2,a,b,c,d,e,f,g,h,10000\n"
+        "PV_MEMORY_V2,a,b,c,d,e,f,g,h,20000\n",
+        encoding="utf-8",
+    )
+    wm_path.write_text("10000\n", encoding="utf-8")
+
+    # Crash between CSV flush (20000) and watermark update (10000) advances watermark.
+    assert reg.reconcile_v2_csv_tail_and_watermark(csv_path, wm_path) == 20000
+    assert wm_path.read_text(encoding="utf-8").strip() == "20000"
+
+    # Watermark ahead of CSV tail fails closed.
+    wm_path.write_text("30000\n", encoding="utf-8")
+    with pytest.raises(reg.RecorderContractError, match="WATERMARK_AHEAD_OF_CSV_TAIL"):
+        reg.reconcile_v2_csv_tail_and_watermark(csv_path, wm_path)
+
+    # Corrupt watermark fails closed.
+    wm_path.write_text("NOT_A_NUMBER\n", encoding="utf-8")
+    with pytest.raises(reg.RecorderContractError, match="CORRUPT_WATERMARK"):
+        reg.reconcile_v2_csv_tail_and_watermark(csv_path, wm_path)
+
+
+def test_config_fingerprint_and_manifest_hash_verification(tmp_path: Path) -> None:
+    import hashlib
+
+    src = tmp_path / "Recorder_V2.mq5"
+    ex5 = tmp_path / "Recorder_V2.ex5"
+    src.write_bytes(b"source_bytes")
+    ex5.write_bytes(b"ex5_bytes")
+
+    manifest = _sample_manifest()
+    manifest["source_sha256"] = hashlib.sha256(src.read_bytes()).hexdigest()
+    manifest["ex5_sha256"] = hashlib.sha256(ex5.read_bytes()).hexdigest()
+
+    fp = reg.verify_v2_session_manifest_hashes(manifest, source_path=src, ex5_path=ex5)
+    assert len(fp) == 64
+
+    bad_manifest = dict(manifest)
+    bad_manifest["bin_count"] = 32
+    with pytest.raises(reg.RecorderContractError, match="RECORDER_CONFIG_MISMATCH"):
+        reg.verify_v2_session_manifest_hashes(
+            bad_manifest,
+            source_path=src,
+            ex5_path=ex5,
+            expected_config_fingerprint=fp,
+        )

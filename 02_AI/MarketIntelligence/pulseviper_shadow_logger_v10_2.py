@@ -65,6 +65,9 @@ if str(ROOT) not in sys.path:
 _mt5_forward_adapter: Any = importlib.import_module(
     "02_AI.Adapters.mt5_read_only_forward_acquisition_adapter"
 )
+_dataset_registry_mod: Any = importlib.import_module(
+    "02_AI.MarketIntelligence.volume_memory_dataset_registry"
+)
 
 logger = logging.getLogger(__name__)
 
@@ -1301,18 +1304,58 @@ def process_pending(
 # HISTORICAL MODEL TRAINING
 # ============================================================
 
+def authorize_training_dataset(
+    registry: Any | None = None,
+    dataset_id: str | None = None,
+) -> Any:
+    """
+    Fail-closed P0.1 gate before any historical data loading or model fitting.
+
+    Rejects V1 datasets, unregistered datasets, and collection-only datasets.
+    """
+    reg = _dataset_registry_mod.DatasetRegistry() if registry is None else registry
+    target_id = (
+        _dataset_registry_mod.V1_HISTORICAL_DATASET_ID
+        if dataset_id is None
+        else dataset_id
+    )
+    reg.authorize_dataset(target_id, "TRAINING")
+    return reg.authorize_dataset(target_id, "CALIBRATION")
+
+
+def load_verified_model_for_logger(
+    artifact_dir: Path,
+    *,
+    registry: Any | None = None,
+) -> tuple[Any, NDArray[np.float64], dict[str, Any]]:
+    """Load and SHA256-verify an immutable model artifact for V10.2 logging (P0.6)."""
+    model, meta = _dataset_registry_mod.load_and_verify_model_artifact(artifact_dir)
+    dataset_id = str(meta.get("dataset_authorization_id", ""))
+    authorize_training_dataset(registry=registry, dataset_id=dataset_id)
+    cal_stats = meta.get("calibration_stats", {})
+    errors = np.asarray(
+        [float(cal_stats["buy_mae"]), float(cal_stats["sell_mae"])],
+        dtype=np.float64,
+    )
+    return model, errors, meta
+
+
 def train_frozen_model(
     names: list[str],
+    *,
+    registry: Any | None = None,
+    dataset_id: str | None = None,
 ) -> tuple[
     RandomForestRegressor,
     NDArray[np.float64],
     dict[str, Any],
 ]:
     """
-    Train once from matured historical outcomes.
+    Train once from authorized V2 outcomes (blocked for V1/unregistered datasets).
 
     The model is not refitted during forward logging.
     """
+    authorize_training_dataset(registry=registry, dataset_id=dataset_id)
     with tempfile.TemporaryDirectory(
         prefix=".pv_v10_2_train_",
         dir=OUTPUT,
@@ -1439,6 +1482,20 @@ def main() -> None:
     )
 
     parser.add_argument(
+        "--dataset-id",
+        type=str,
+        default=None,
+        help="Authorized V2 dataset ID required for startup training (V1 is rejected).",
+    )
+
+    parser.add_argument(
+        "--model-artifact-dir",
+        type=str,
+        default=None,
+        help="Path to an immutable verified model artifact directory (P0.6).",
+    )
+
+    parser.add_argument(
         "--extra-cost",
         type=float,
         default=0.0,
@@ -1508,9 +1565,34 @@ def main() -> None:
                 f"policy={basis_resolution.policy}"
             )
 
-        checkpoint_id, names = (
-            v7.checkpoint_schema()
-        )
+        # P0.1 / P0.6: Fail-closed dataset authorization & artifact verification gate
+        # BEFORE any historical data loading, checkpoint use, or model fitting.
+        registry = _dataset_registry_mod.DatasetRegistry()
+        if args.model_artifact_dir is not None:
+            model, errors, artifact_meta = load_verified_model_for_logger(
+                Path(args.model_artifact_dir),
+                registry=registry,
+            )
+            names = list(artifact_meta["feature_names"])
+            checkpoint_id = str(artifact_meta.get("dataset_authorization_id", "ARTIFACT"))
+            model_sha256 = str(artifact_meta["model_sha256"])
+            training_info = dict(artifact_meta)
+        else:
+            authorized_record = authorize_training_dataset(
+                registry=registry,
+                dataset_id=args.dataset_id,
+            )
+            checkpoint_id, names = (
+                v7.checkpoint_schema()
+            )
+            model, errors, training_info = (
+                train_frozen_model(
+                    names,
+                    registry=registry,
+                    dataset_id=authorized_record.dataset_id,
+                )
+            )
+            model_sha256 = ""
 
         # Recover unfinished events from prior V10.2 runs.
         pending = recover_pending()
@@ -1522,11 +1604,6 @@ def main() -> None:
         )
         print(
             f"RECOVERED_PENDING={len(pending)}"
-        )
-
-        # Fixed training at startup.
-        model, errors, training_info = (
-            train_frozen_model(names)
         )
 
         latest = latest_live_feature(
@@ -1558,11 +1635,33 @@ def main() -> None:
 
         run_lock = acquire_process_lock(directory / ".lock")
 
+        if args.model_artifact_dir is None:
+            artifact_dir = directory / "model_artifact"
+            _dataset_registry_mod.save_immutable_model_artifact(
+                artifact_dir=artifact_dir,
+                model=model,
+                feature_names=names,
+                feature_schema_fingerprint=checkpoint_id,
+                dataset_id=str(args.dataset_id),
+                registry=registry,
+                source_dataset_hashes=training_info.get("source_hashes", {}),
+                train_boundary={"train_samples": training_info.get("train_samples", 0)},
+                calibration_boundary={"calibration_samples": training_info.get("calibration_samples", 0)},
+                hyperparameters={"model_type": type(model).__name__},
+                calibration_stats={"buy_mae": float(errors[0]), "sell_mae": float(errors[1])},
+            )
+            model, errors, verified_meta = load_verified_model_for_logger(
+                artifact_dir,
+                registry=registry,
+            )
+            model_sha256 = str(verified_meta["model_sha256"])
+
         manifest: dict[str, Any] = {
             "schema": "PV_SHADOW_LOGGER_V10_2",
             "run_id": run_id,
             "created_at_utc": utc_now(),
             "checkpoint_id": checkpoint_id,
+            "model_sha256": model_sha256,
             "feature_dimensions": len(names),
             "startup_high_watermark_msc":
                 high_watermark,
@@ -1652,6 +1751,8 @@ def main() -> None:
                     symbol, timestamp, vector = (
                         latest
                     )
+
+                    verify_symbol_consistency(args.symbol, symbol)
 
                     if timestamp <= high_watermark:
                         time.sleep(
@@ -1769,6 +1870,7 @@ def main() -> None:
                         "prediction_id":
                             identity,
                         "run_id": run_id,
+                        "model_sha256": model_sha256,
                         "recorded_at_utc":
                             utc_now(),
                         "symbol": symbol,

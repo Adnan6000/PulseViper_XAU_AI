@@ -115,6 +115,9 @@ class DatasetRecord:
     training_authorized: bool
     calibration_authorized: bool
     validation_authorized: bool
+    canonical_path: Path | None = None
+    config_fingerprint: str = ""
+    session_id: str = ""
     notes: str = ""
 
 
@@ -141,7 +144,27 @@ class DatasetRegistry:
             )
         )
 
+    @staticmethod
+    def _validate_record_consistency(record: DatasetRecord) -> None:
+        if record.classification in {CLASS_HISTORICAL_EVIDENCE_ONLY, CLASS_V2_COLLECTION_ONLY}:
+            if record.training_authorized or record.calibration_authorized or record.validation_authorized:
+                raise DatasetAuthorizationError(
+                    f"INCONSISTENT_AUTHORIZATION_FLAGS:{record.dataset_id}:{record.classification}"
+                )
+        elif record.classification == CLASS_V2_AUTHORIZED_RESEARCH:
+            if record.schema_version != "PV_MEMORY_V2":
+                raise DatasetAuthorizationError(f"INVALID_V2_SCHEMA:{record.dataset_id}")
+            if record.canonical_path is None or not record.config_fingerprint or not record.session_id:
+                raise DatasetAuthorizationError(
+                    f"MISSING_V2_PROVENANCE:{record.dataset_id}"
+                )
+        else:
+            raise DatasetAuthorizationError(f"UNKNOWN_CLASSIFICATION:{record.classification}")
+
     def register(self, record: DatasetRecord) -> None:
+        if record.dataset_id in self._records:
+            raise DatasetAuthorizationError(f"DATASET_ALREADY_REGISTERED:{record.dataset_id}")
+        self._validate_record_consistency(record)
         self._records[record.dataset_id] = record
 
     def get(self, dataset_id: str) -> DatasetRecord:
@@ -151,6 +174,7 @@ class DatasetRegistry:
 
     def authorize_dataset(self, dataset_id: str, purpose: str) -> DatasetRecord:
         record = self.get(dataset_id)
+        self._validate_record_consistency(record)
         norm_purpose = purpose.strip().upper()
         if norm_purpose == "HISTORICAL_INSPECTION":
             return record
@@ -168,10 +192,29 @@ class DatasetRegistry:
             raise DatasetAuthorizationError(f"UNKNOWN_DATASET_PURPOSE:{norm_purpose}")
         return record
 
-    def load_authorized_csv(self, dataset_id: str, path: Path, purpose: str) -> pd.DataFrame:
-        self.authorize_dataset(dataset_id, purpose)
+    def verify_dataset_file(self, record: DatasetRecord, path: Path) -> None:
+        if record.canonical_path is None:
+            raise DatasetAuthorizationError(f"DATASET_MISSING_CANONICAL_PATH:{record.dataset_id}")
+        if path.resolve() != record.canonical_path.resolve():
+            raise DatasetAuthorizationError(
+                f"DATASET_PATH_SUBSTITUTION:expected={record.canonical_path.resolve()}:actual={path.resolve()}"
+            )
         if not path.is_file():
             raise DatasetAuthorizationError(f"DATASET_FILE_MISSING:{path}")
+        actual_size = path.stat().st_size
+        if actual_size != record.size_bytes:
+            raise DatasetAuthorizationError(
+                f"DATASET_SIZE_MISMATCH:expected={record.size_bytes}:actual={actual_size}"
+            )
+        actual_sha = _sha256_file(path)
+        if actual_sha != record.sha256:
+            raise DatasetAuthorizationError(
+                f"DATASET_SHA256_MISMATCH:expected={record.sha256}:actual={actual_sha}"
+            )
+
+    def load_authorized_csv(self, dataset_id: str, path: Path, purpose: str) -> pd.DataFrame:
+        record = self.authorize_dataset(dataset_id, purpose)
+        self.verify_dataset_file(record, path)
         return pd.read_csv(path)
 
 
@@ -257,6 +300,9 @@ def validate_v2_observation_row(
         raise RecorderContractError(f"CAPTURE_DURATION_EXCEEDED:calc_us={calc_us}")
     if profile_complete < capture_start or feature_avail < profile_complete:
         raise RecorderContractError("CAUSAL_FEATURE_AVAILABILITY_VIOLATION")
+    calc_ms_ceil = math.ceil(calc_us / 1000.0)
+    if feature_avail < capture_start + calc_ms_ceil:
+        raise RecorderContractError("FEATURE_AVAILABILITY_PRECEDES_CALCULATION")
 
     if manifest is not None:
         if row["session_id"] != manifest["session_id"]:
@@ -291,6 +337,73 @@ def verify_recorder_and_python_timestamp_compatibility(
             f"TIMESTAMP_BASIS_INCOMPATIBLE:drift_s={drift:.3f}:offset_s={python_offset_seconds}"
         )
     return drift
+
+
+def compute_recorder_config_fingerprint(manifest: Mapping[str, Any]) -> str:
+    config_payload = {
+        "formula_version": str(manifest.get("formula_version", "OHLC_TICK_RANGE_V4_EST")),
+        "timeframe": str(manifest["timeframe"]),
+        "profile_bars": int(manifest["profile_bars"]),
+        "bin_count": int(manifest["bin_count"]),
+        "include_current_bar": bool(manifest["include_current_bar"]),
+        "sample_seconds": int(manifest["sample_seconds"]),
+        "timestamp_authority": str(manifest["timestamp_authority"]),
+        "max_capture_duration_ms": int(manifest["max_capture_duration_ms"]),
+    }
+    return hashlib.sha256(
+        json.dumps(config_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+
+
+def verify_v2_session_manifest_hashes(
+    manifest: Mapping[str, Any],
+    *,
+    source_path: Path,
+    ex5_path: Path,
+    expected_config_fingerprint: str | None = None,
+) -> str:
+    validate_v2_session_manifest(manifest)
+    if not source_path.is_file() or not ex5_path.is_file():
+        raise RecorderContractError("RECORDER_BINARY_OR_SOURCE_MISSING")
+    actual_source_sha = _sha256_file(source_path)
+    actual_ex5_sha = _sha256_file(ex5_path)
+    if str(manifest["source_sha256"]) != actual_source_sha:
+        raise RecorderContractError("RECORDER_SOURCE_SHA256_MISMATCH")
+    if str(manifest["ex5_sha256"]) != actual_ex5_sha:
+        raise RecorderContractError("RECORDER_EX5_SHA256_MISMATCH")
+    fingerprint = compute_recorder_config_fingerprint(manifest)
+    if expected_config_fingerprint is not None and fingerprint != expected_config_fingerprint:
+        raise RecorderContractError(
+            f"RECORDER_CONFIG_MISMATCH:expected={expected_config_fingerprint}:actual={fingerprint}"
+        )
+    return fingerprint
+
+
+def reconcile_v2_csv_tail_and_watermark(csv_path: Path, watermark_path: Path) -> int:
+    wm_tick = -1
+    if watermark_path.is_file():
+        raw = watermark_path.read_text(encoding="utf-8").strip()
+        if not raw.isdigit() or int(raw) <= 0:
+            raise RecorderContractError(f"CORRUPT_WATERMARK:{watermark_path}")
+        wm_tick = int(raw)
+
+    tail_tick = -1
+    if csv_path.is_file() and csv_path.stat().st_size > 0:
+        lines = [ln.strip() for ln in csv_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+        if len(lines) > 1:
+            last_cols = lines[-1].split(",")
+            if len(last_cols) < 10 or not last_cols[9].strip().isdigit():
+                raise RecorderContractError(f"CORRUPT_CSV_TAIL:{csv_path}")
+            tail_tick = int(last_cols[9].strip())
+
+    if wm_tick > 0 and tail_tick > 0 and wm_tick > tail_tick:
+        raise RecorderContractError(
+            f"WATERMARK_AHEAD_OF_CSV_TAIL:wm={wm_tick}:tail={tail_tick}"
+        )
+    reconciled = max(wm_tick, tail_tick)
+    if tail_tick > wm_tick and tail_tick > 0:
+        watermark_path.write_text(f"{tail_tick}\n", encoding="utf-8")
+    return reconciled
 
 
 def _sha256_file(path: Path) -> str:

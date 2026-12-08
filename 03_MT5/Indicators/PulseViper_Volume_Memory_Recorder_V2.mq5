@@ -28,6 +28,7 @@ double g_vol[MAX_BINS];
 
 int g_file = INVALID_HANDLE;
 int g_lockFile = INVALID_HANDLE;
+bool g_lockAcquired = false;
 string g_baseDir = "PulseViper\\VolumeMemory\\V2";
 string g_filename = "";
 string g_lockFilename = "";
@@ -35,6 +36,7 @@ string g_watermarkFilename = "";
 string g_manifestFilename = "";
 string g_sessionId = "";
 string g_datasetId = "";
+string g_configId = "";
 long g_lastCommittedTickMsc = -1;
 int g_rows = 0;
 
@@ -123,6 +125,7 @@ bool ValidateRateGeometry(const MqlRates &bar)
 
 bool AcquireDatasetLock()
 {
+   g_lockAcquired = false;
    if(FileIsExist(g_lockFilename, FILE_COMMON))
    {
       Print("PV_RECORDER_V2_LOCK_EXISTS=", g_lockFilename);
@@ -140,6 +143,7 @@ bool AcquireDatasetLock()
    }
    FileWriteString(g_lockFile, g_sessionId + "\n");
    FileFlush(g_lockFile);
+   g_lockAcquired = true;
    return true;
 }
 
@@ -150,21 +154,101 @@ void ReleaseDatasetLock()
       FileClose(g_lockFile);
       g_lockFile = INVALID_HANDLE;
    }
-   if(g_lockFilename != "" && FileIsExist(g_lockFilename, FILE_COMMON))
+   // P0.4: Only the instance that actually created the lock may remove it.
+   if(g_lockAcquired && g_lockFilename != "" && FileIsExist(g_lockFilename, FILE_COMMON))
       FileDelete(g_lockFilename, FILE_COMMON);
+   g_lockAcquired = false;
 }
 
-long RecoverWatermark()
+bool RecoverWatermark(long &outWatermark)
 {
+   outWatermark = -1;
    if(!FileIsExist(g_watermarkFilename, FILE_COMMON))
-      return -1;
+      return true;
    int wm = FileOpen(g_watermarkFilename, FILE_READ | FILE_TXT | FILE_ANSI | FILE_COMMON);
    if(wm == INVALID_HANDLE)
-      return -1;
+      return false;
    string line = FileReadString(wm);
    FileClose(wm);
+   StringTrimLeft(line);
+   StringTrimRight(line);
+   if(StringLen(line) == 0)
+      return false;
+   for(int i = 0; i < StringLen(line); i++)
+   {
+      ushort ch = StringGetCharacter(line, i);
+      if(ch < '0' || ch > '9')
+         return false;
+   }
    long val = StringToInteger(line);
-   return (val > 0) ? val : -1;
+   if(val <= 0)
+      return false;
+   outWatermark = val;
+   return true;
+}
+
+bool ReadCsvTailTickMsc(long &outTailTickMsc)
+{
+   outTailTickMsc = -1;
+   if(!FileIsExist(g_filename, FILE_COMMON))
+      return true;
+   int h = FileOpen(g_filename, FILE_READ | FILE_BIN | FILE_COMMON | FILE_SHARE_READ);
+   if(h == INVALID_HANDLE)
+      return false;
+   ulong sz = FileSize(h);
+   if(sz == 0)
+   {
+      FileClose(h);
+      return true;
+   }
+   ulong readStart = (sz > 8192) ? (sz - 8192) : 0;
+   FileSeek(h, (long)readStart, SEEK_SET);
+   uchar buf[];
+   uint n = FileReadArray(h, buf, 0, (uint)(sz - readStart));
+   FileClose(h);
+   if(n == 0)
+      return true;
+   string chunk = CharArrayToString(buf, 0, n);
+   string lines[];
+   int count = StringSplit(chunk, '\n', lines);
+   string lastLine = "";
+   for(int i = count - 1; i >= 0; i--)
+   {
+      string cand = lines[i];
+      StringTrimLeft(cand);
+      StringTrimRight(cand);
+      if(StringLen(cand) > 0)
+      {
+         lastLine = cand;
+         break;
+      }
+   }
+   if(StringLen(lastLine) == 0 || StringFind(lastLine, "schema_version") == 0)
+      return true;
+   string cols[];
+   int colCount = StringSplit(lastLine, ',', cols);
+   if(colCount < 10)
+      return false;
+   string tickStr = cols[9];
+   StringTrimLeft(tickStr);
+   StringTrimRight(tickStr);
+   long val = StringToInteger(tickStr);
+   if(val <= 0)
+      return false;
+   outTailTickMsc = val;
+   return true;
+}
+
+string BuildConfigId()
+{
+   return "OHLC_V4_" +
+      EnumToString(_Period) + "_B" +
+      IntegerToString(InpProfileBars) + "_N" +
+      IntegerToString(InpBins) + "_C" +
+      (InpIncludeCurrentBar ? "1" : "0") + "_S" +
+      IntegerToString(InpSampleSeconds) + "_D" +
+      IntegerToString(InpMaxCaptureDurationMs) + "_" +
+      InpTimestampAuthority;
 }
 
 bool PersistWatermark(long tickMsc)
@@ -193,6 +277,8 @@ bool WriteSessionManifest()
       "  \"data_schema_version\": \"PV_MEMORY_V2\",\n"
       "  \"session_id\": \"" + g_sessionId + "\",\n"
       "  \"dataset_id\": \"" + g_datasetId + "\",\n"
+      "  \"config_id\": \"" + g_configId + "\",\n"
+      "  \"formula_version\": \"OHLC_TICK_RANGE_V4_EST\",\n"
       "  \"startup_utc\": \"" + FormatUtcIso(TimeGMT()) + "\",\n"
       "  \"symbol\": \"" + _Symbol + "\",\n"
       "  \"timeframe\": \"" + EnumToString(_Period) + "\",\n"
@@ -215,6 +301,7 @@ bool WriteSessionManifest()
 bool OpenRecorder()
 {
    string symbol = SafeSymbolName(_Symbol);
+   g_configId = BuildConfigId();
    string stem = symbol + "_" + EnumToString(_Period) + "_observations_v2";
    g_datasetId = "PV_V2_" + symbol + "_" + EnumToString(_Period);
    g_filename = g_baseDir + "\\" + stem + ".csv";
@@ -225,7 +312,23 @@ bool OpenRecorder()
    if(!AcquireDatasetLock())
       return false;
 
-   g_lastCommittedTickMsc = RecoverWatermark();
+   long wmTick = -1;
+   long tailTick = -1;
+   if(!RecoverWatermark(wmTick) || !ReadCsvTailTickMsc(tailTick))
+   {
+      Print("PV_RECORDER_V2_CORRUPT_WATERMARK_OR_CSV_TAIL");
+      ReleaseDatasetLock();
+      return false;
+   }
+   if(wmTick > 0 && tailTick > 0 && wmTick > tailTick)
+   {
+      Print("PV_RECORDER_V2_WATERMARK_AHEAD_OF_CSV_TAIL wm=", wmTick, " tail=", tailTick);
+      ReleaseDatasetLock();
+      return false;
+   }
+   g_lastCommittedTickMsc = MathMax(wmTick, tailTick);
+   if(tailTick > wmTick && tailTick > 0)
+      PersistWatermark(tailTick);
 
    g_file = FileOpen(
       g_filename,
@@ -449,7 +552,10 @@ void CaptureSnapshot()
    if(barTimeBefore <= 0)
       return;
 
-   long captureStartUtcMsc = (long)TimeGMT() * 1000;
+   long captureStartUtcSec = (long)TimeGMT();
+   // Conservative upper bound accounting for 1s resolution of TimeGMT():
+   // true UTC at start is in [captureStartUtcSec*1000, captureStartUtcSec*1000 + 999].
+   long captureStartUtcMsc = captureStartUtcSec * 1000;
    ulong startUs = GetMicrosecondCount();
 
    double buyPct = 0.0, sellPct = 0.0, delta = 0.0;
@@ -464,9 +570,19 @@ void CaptureSnapshot()
       return;
 
    ulong calcUs = GetMicrosecondCount() - startUs;
-   long profileCompleteUtcMsc = (long)TimeGMT() * 1000;
+   long profileCompleteUtcSec = (long)TimeGMT();
+   if(profileCompleteUtcSec < captureStartUtcSec)
+   {
+      Print("PV_RECORDER_V2_REJECT_CLOCK_JUMP");
+      return;
+   }
+   long calcMsCeil = (long)((calcUs + 999) / 1000);
+   long profileCompleteUtcMsc = MathMax(
+      profileCompleteUtcSec * 1000 + 999,
+      captureStartUtcMsc + 999 + calcMsCeil
+   );
 
-   if((long)(calcUs / 1000) > InpMaxCaptureDurationMs)
+   if(calcMsCeil > InpMaxCaptureDurationMs)
    {
       Print("PV_RECORDER_V2_REJECT_SLOW_CAPTURE_US=", calcUs);
       return;
@@ -483,7 +599,7 @@ void CaptureSnapshot()
       return;
    }
 
-   long featureAvailableUtcMsc = MathMax(profileCompleteUtcMsc, captureStartUtcMsc + (long)(calcUs / 1000));
+   long featureAvailableUtcMsc = profileCompleteUtcMsc;
 
    uint written = FileWrite(
       g_file,

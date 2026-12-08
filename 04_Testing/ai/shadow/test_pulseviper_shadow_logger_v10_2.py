@@ -609,3 +609,128 @@ def test_strict_lifecycle_recovery_and_bounded_pending_states(
     assert accounting["denominator_preserved"] is True
     assert accounting["status_counts"]["MISSING_ENTRY_DATA"] == 1
     assert accounting["status_counts"]["RECORDER_INTERRUPTION"] == 1
+
+
+def test_unauthorized_startup_blocks_stable_copies_and_model_fit(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    reg_mod = _v10_2._dataset_registry_mod
+    v7_mod = _v10_2.v7
+
+    called = {"stable_copies": False, "prepare": False, "fit": False}
+
+    def _forbid_stable_copies(*_a, **_kw):
+        called["stable_copies"] = True
+        raise AssertionError("stable_copies must not be called")
+
+    def _forbid_prepare(*_a, **_kw):
+        called["prepare"] = True
+        raise AssertionError("prepare must not be called")
+
+    def _forbid_fit(*_a, **_kw):
+        called["fit"] = True
+        raise AssertionError("model.fit must not be called")
+
+    monkeypatch.setattr(v7_mod, "stable_copies", _forbid_stable_copies)
+    monkeypatch.setattr(v7_mod, "prepare", _forbid_prepare)
+    monkeypatch.setattr(_v10_2.RandomForestRegressor, "fit", _forbid_fit)
+
+    # 1. Direct train_frozen_model() with V1 or default dataset must fail closed.
+    with pytest.raises(reg_mod.DatasetAuthorizationError, match="DATASET_HISTORICAL_ONLY"):
+        _v10_2.train_frozen_model(["f1", "f2"])
+
+    # 2. main() entrypoint with V1 or no dataset-id must fail closed before training.
+    monkeypatch.setattr(_v10_2, "OUTPUT", tmp_path / "ShadowLoggerV10_2")
+    monkeypatch.setattr(
+        _v10_2,
+        "detect_broker_timestamp_offset",
+        lambda symbol: (
+            0.0,
+            SimpleNamespace(policy="UNIX_UTC", reference_offset_seconds=0),
+        ),
+    )
+    monkeypatch.setattr(sys, "argv", ["pulseviper_shadow_logger_v10_2.py"])
+
+    with pytest.raises(reg_mod.DatasetAuthorizationError, match="DATASET_HISTORICAL_ONLY"):
+        _v10_2.main()
+
+    assert called == {"stable_copies": False, "prepare": False, "fit": False}
+
+
+def test_authorized_main_entrypoint_uses_verified_immutable_artifact(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    from sklearn.ensemble import RandomForestRegressor
+
+    reg_mod = _v10_2._dataset_registry_mod
+
+    csv_path = tmp_path / "v2_obs.csv"
+    csv_path.write_text("col1\n1\n", encoding="utf-8")
+    import hashlib
+
+    registry = reg_mod.DatasetRegistry()
+    registry.register(
+        reg_mod.DatasetRecord(
+            dataset_id="PV_V2_SYNTHETIC_LOGGER_TEST",
+            classification=reg_mod.CLASS_V2_AUTHORIZED_RESEARCH,
+            schema_version="PV_MEMORY_V2",
+            symbol="XAUUSD",
+            timeframe="PERIOD_M1",
+            sha256=hashlib.sha256(csv_path.read_bytes()).hexdigest(),
+            size_bytes=csv_path.stat().st_size,
+            row_count=1,
+            date_range=("2026-12-08T00:00:00Z", "2026-12-08T00:01:00Z"),
+            training_authorized=True,
+            calibration_authorized=True,
+            validation_authorized=False,
+            canonical_path=csv_path,
+            config_fingerprint="cfg_fp_logger",
+            session_id="sess_logger",
+        )
+    )
+
+    rng = np.random.default_rng(11)
+    model = RandomForestRegressor(n_estimators=4, random_state=42).fit(
+        rng.normal(size=(20, 3)),
+        rng.normal(size=(20, 2)),
+    )
+    artifact_dir = tmp_path / "verified_artifact"
+    reg_mod.save_immutable_model_artifact(
+        artifact_dir=artifact_dir,
+        model=model,
+        feature_names=["f1", "f2", "f3"],
+        feature_schema_fingerprint="fp_3",
+        dataset_id="PV_V2_SYNTHETIC_LOGGER_TEST",
+        registry=registry,
+        source_dataset_hashes={"v2": "h"},
+        train_boundary={"start": 0, "end": 15},
+        calibration_boundary={"start": 15, "end": 20},
+        hyperparameters={"n_estimators": 4},
+        calibration_stats={"buy_mae": 0.05, "sell_mae": 0.06},
+    )
+
+    monkeypatch.setattr(_v10_2._dataset_registry_mod, "DatasetRegistry", lambda: registry)
+    monkeypatch.setattr(_v10_2, "OUTPUT", tmp_path / "ShadowLoggerV10_2")
+    monkeypatch.setattr(
+        _v10_2,
+        "detect_broker_timestamp_offset",
+        lambda symbol: (
+            0.0,
+            SimpleNamespace(policy="UNIX_UTC", reference_offset_seconds=0),
+        ),
+    )
+    monkeypatch.setattr(_v10_2, "latest_live_feature", lambda names: None)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "pulseviper_shadow_logger_v10_2.py",
+            "--model-artifact-dir",
+            str(artifact_dir),
+        ],
+    )
+
+    _v10_2.main()
+    assert not (tmp_path / "ShadowLoggerV10_2" / ".lock").exists()
