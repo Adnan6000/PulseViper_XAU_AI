@@ -6,7 +6,9 @@ Covers D.1-D.7 and D.11 without touching V1 historical data or R03/C04 artifacts
 """
 from __future__ import annotations
 
+import csv
 import hashlib
+import io
 import json
 import math
 import platform
@@ -212,10 +214,69 @@ class DatasetRegistry:
                 f"DATASET_SHA256_MISMATCH:expected={record.sha256}:actual={actual_sha}"
             )
 
-    def load_authorized_csv(self, dataset_id: str, path: Path, purpose: str) -> pd.DataFrame:
-        record = self.authorize_dataset(dataset_id, purpose)
-        self.verify_dataset_file(record, path)
-        return pd.read_csv(path)
+
+    def load_authorized_csv(
+            self,
+            dataset_id: str,
+            path: Path,
+            purpose: str,
+        ) -> pd.DataFrame:
+            """Parse only the exact dataset bytes verified against the registry."""
+
+            record = self.authorize_dataset(dataset_id, purpose)
+
+            if record.canonical_path is None:
+                raise DatasetAuthorizationError(
+                    f"DATASET_MISSING_CANONICAL_PATH:{dataset_id}"
+                )
+
+            resolved_path = path.resolve()
+            expected_path = record.canonical_path.resolve()
+
+            if resolved_path != expected_path:
+                raise DatasetAuthorizationError(
+                    f"DATASET_PATH_SUBSTITUTION:"
+                    f"expected={expected_path}:actual={resolved_path}"
+                )
+
+            if not resolved_path.is_file():
+                raise DatasetAuthorizationError(
+                    f"DATASET_FILE_MISSING:{resolved_path}"
+                )
+
+            try:
+                raw_bytes = resolved_path.read_bytes()
+            except OSError as exc:
+                raise DatasetAuthorizationError(
+                    f"DATASET_READ_FAILED:{dataset_id}"
+                ) from exc
+
+            actual_size = len(raw_bytes)
+
+            if actual_size != record.size_bytes:
+                raise DatasetAuthorizationError(
+                    f"DATASET_SIZE_MISMATCH:"
+                    f"expected={record.size_bytes}:actual={actual_size}"
+                )
+
+            actual_sha = hashlib.sha256(raw_bytes).hexdigest()
+
+            if actual_sha != record.sha256:
+                raise DatasetAuthorizationError(
+                    f"DATASET_SHA256_MISMATCH:"
+                    f"expected={record.sha256}:actual={actual_sha}"
+                )
+
+            dataframe = pd.read_csv(io.BytesIO(raw_bytes))
+
+            if len(dataframe) != record.row_count:
+                raise DatasetAuthorizationError(
+                    f"DATASET_ROW_COUNT_MISMATCH:"
+                    f"expected={record.row_count}:actual={len(dataframe)}"
+                )
+
+            return dataframe
+
 
 
 def validate_quote_freshness_and_geometry(
@@ -317,6 +378,176 @@ def validate_v2_observation_row(
             raise RecorderContractError("SOURCE_BAR_COUNT_MISMATCH")
 
     return tick_server_msc
+
+
+def validate_v2_snapshot_bytes(
+        raw_bytes: bytes,
+        *,
+        expected_dataset_id: str,
+        expected_symbol: str,
+        expected_timeframe: str,
+        expected_row_count: int,
+    ) -> pd.DataFrame:
+        """Validate an immutable V2 CSV snapshot before research ingestion."""
+
+        if not raw_bytes or not raw_bytes.endswith(b"\n"):
+            raise RecorderContractError(
+                "V2_SNAPSHOT_INCOMPLETE"
+            )
+
+        try:
+            decoded = raw_bytes.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise RecorderContractError(
+                "V2_SNAPSHOT_INVALID_ENCODING"
+            ) from exc
+
+        reader = csv.reader(
+            io.StringIO(decoded, newline=""),
+            strict=True,
+        )
+
+        try:
+            header = next(reader, None)
+
+            if (
+                header is None
+                or tuple(header) != V2_OBSERVATION_COLUMNS
+            ):
+                raise RecorderContractError(
+                    "V2_SNAPSHOT_HEADER_MISMATCH"
+                )
+
+            last_tick = -1
+            row_count = 0
+
+            for values in reader:
+                row_count += 1
+
+                if len(values) != len(V2_OBSERVATION_COLUMNS):
+                    raise RecorderContractError(
+                        f"V2_SNAPSHOT_COLUMN_COUNT_MISMATCH:"
+                        f"row={row_count}"
+                    )
+
+                if any(not value.strip() for value in values):
+                    raise RecorderContractError(
+                        f"V2_SNAPSHOT_EMPTY_FIELD:row={row_count}"
+                    )
+
+                row: dict[str, Any] = dict(zip(
+                    V2_OBSERVATION_COLUMNS,
+                    values,
+                    ))
+
+                if row["schema_version"] != "PV_MEMORY_V2":
+                    raise RecorderContractError(
+                        "V2_SNAPSHOT_SCHEMA_MISMATCH"
+                    )
+
+                if row["formula_version"] != "OHLC_TICK_RANGE_V4_EST":
+                    raise RecorderContractError(
+                        "V2_SNAPSHOT_FORMULA_MISMATCH"
+                    )
+
+                if row["dataset_id"] != expected_dataset_id:
+                    raise RecorderContractError(
+                        "V2_SNAPSHOT_DATASET_ID_MISMATCH"
+                    )
+
+                if row["symbol"] != expected_symbol:
+                    raise RecorderContractError(
+                        "V2_SNAPSHOT_SYMBOL_MISMATCH"
+                    )
+
+                if row["timeframe"] != expected_timeframe:
+                    raise RecorderContractError(
+                        "V2_SNAPSHOT_TIMEFRAME_MISMATCH"
+                    )
+
+                last_tick = validate_v2_observation_row(
+                    row,
+                    last_committed_tick_msc=last_tick,
+                )
+
+                tick_event = int(row["tick_event_msc"])
+                tick_server = int(row["tick_server_msc"])
+                feature_available = int(
+                    row["feature_available_utc_msc"]
+                )
+
+                if tick_event != tick_server:
+                    raise RecorderContractError(
+                        "V2_SNAPSHOT_TIMESTAMP_BASIS_MISMATCH"
+                    )
+
+                if feature_available < tick_event:
+                    raise RecorderContractError(
+                        "V2_SNAPSHOT_FEATURE_PRECEDES_TICK"
+                    )
+
+                bid = float(row["bid"])
+                ask = float(row["ask"])
+                spread = float(row["spread_price"])
+
+                validate_quote_freshness_and_geometry(
+                    tick_time_msc=tick_server,
+                    now_utc_msc=feature_available,
+                    bid=bid,
+                    ask=ask,
+                )
+
+                if not math.isfinite(spread):
+                    raise RecorderContractError(
+                        "V2_SNAPSHOT_INVALID_SPREAD"
+                    )
+
+                if spread < 0 or not math.isclose(
+                    spread,
+                    ask - bid,
+                    rel_tol=0.0,
+                    abs_tol=1e-6,
+                ):
+                    raise RecorderContractError(
+                        "V2_SNAPSHOT_SPREAD_MISMATCH"
+                    )
+
+            if row_count == 0:
+                raise RecorderContractError(
+                    "V2_SNAPSHOT_EMPTY_DATASET"
+                )
+
+            if row_count != expected_row_count:
+                raise RecorderContractError(
+                    f"V2_SNAPSHOT_ROW_COUNT_MISMATCH:"
+                    f"expected={expected_row_count}:"
+                    f"actual={row_count}"
+                )
+
+        except RecorderContractError:
+            raise
+
+        except (ValueError, TypeError, OverflowError, csv.Error) as exc:
+            raise RecorderContractError(
+                "V2_SNAPSHOT_INVALID_FIELD"
+            ) from exc
+
+        dataframe = pd.read_csv(
+            io.BytesIO(raw_bytes),
+            dtype={
+                "session_id": str,
+                "dataset_id": str,
+                "symbol": str,
+                "timeframe": str,
+                "bar_time": str,
+                "buy_bins": str,
+                "sell_bins": str,
+                "volume_bins": str,
+            },
+            keep_default_na=False,
+        )
+
+        return dataframe
 
 
 def verify_recorder_and_python_timestamp_compatibility(
@@ -559,3 +790,295 @@ def load_and_verify_model_artifact(artifact_dir: Path) -> tuple[Any, dict[str, A
         )
     model = joblib.load(model_path)
     return model, metadata
+
+
+
+def validate_v2_session_provenance(
+    dataframe: pd.DataFrame,
+    *,
+    manifests: Mapping[str, Mapping[str, Any]],
+    expected_config_fingerprint: str,
+) -> dict[str, int]:
+    """Validate session identity and configuration consistency.
+
+    Manifest authenticity must be verified separately before
+    passing manifests into this function.
+    """
+
+    if dataframe.empty:
+        raise RecorderContractError(
+            "V2_PROVENANCE_EMPTY_DATASET"
+        )
+
+    if tuple(dataframe.columns) != V2_OBSERVATION_COLUMNS:
+        raise RecorderContractError(
+            "V2_PROVENANCE_SCHEMA_MISMATCH"
+        )
+
+    if not expected_config_fingerprint:
+        raise RecorderContractError(
+            "V2_PROVENANCE_MISSING_CONFIG"
+        )
+
+    session_counts: dict[str, int] = {}
+    verified_sessions: set[str] = set()
+    closed_sessions: set[str] = set()
+
+    active_session: str | None = None
+    last_tick = -1
+
+    for row in dataframe.to_dict(orient="records"):
+
+        session_id = str(row["session_id"])
+
+        if session_id not in manifests:
+            raise RecorderContractError(
+                f"V2_UNKNOWN_SESSION:{session_id}"
+            )
+
+        manifest = manifests[session_id]
+
+        if session_id not in verified_sessions:
+
+            validate_v2_session_manifest(manifest)
+
+            if manifest["session_id"] != session_id:
+                raise RecorderContractError(
+                    "V2_MANIFEST_SESSION_ID_MISMATCH"
+                )
+
+            if manifest["timestamp_authority"] != "UNIX_UTC":
+                raise RecorderContractError(
+                    "V2_SESSION_TIMESTAMP_AUTHORITY_MISMATCH"
+                )
+
+            actual_fingerprint = (
+                compute_recorder_config_fingerprint(
+                    manifest
+                )
+            )
+
+            if actual_fingerprint != expected_config_fingerprint:
+                raise RecorderContractError(
+                    f"V2_SESSION_CONFIG_MISMATCH:{session_id}"
+                )
+
+            verified_sessions.add(session_id)
+
+        if active_session != session_id:
+
+            if active_session is not None:
+                closed_sessions.add(active_session)
+
+            if session_id in closed_sessions:
+                raise RecorderContractError(
+                    f"V2_SESSION_REAPPEARED:{session_id}"
+                )
+
+            active_session = session_id
+
+        last_tick = validate_v2_observation_row(
+            {str(key): value for key, value in row.items()},
+            manifest=manifest,
+            last_committed_tick_msc=last_tick,
+            max_capture_duration_ms=int(
+                manifest["max_capture_duration_ms"]
+            ),
+        )
+
+        if int(row["bin_count"]) != int(
+            manifest["bin_count"]
+        ):
+            raise RecorderContractError(
+                "V2_SESSION_BIN_COUNT_MISMATCH"
+            )
+
+        session_counts[session_id] = (
+            session_counts.get(session_id, 0) + 1
+        )
+
+    return session_counts
+
+
+
+def load_authorized_v2_snapshot(
+    *,
+    registry: DatasetRegistry,
+    dataset_id: str,
+    csv_path: Path,
+    purpose: str,
+    manifest_paths: Mapping[str, Path],
+    expected_manifest_sha256: Mapping[str, str],
+    expected_source_sha256: str,
+    expected_ex5_sha256: str,
+) -> pd.DataFrame:
+    """Load an authorized immutable V2 snapshot.
+
+    Trust anchors must be supplied by an independently
+    approved research authorization record, not generated
+    from the input files during loading.
+    """
+
+    normalized_purpose = purpose.strip().upper()
+
+    if normalized_purpose not in {
+        "TRAINING",
+        "CALIBRATION",
+        "VALIDATION",
+    }:
+        raise DatasetAuthorizationError(
+            "V2_INVALID_RESEARCH_PURPOSE"
+        )
+
+    record = registry.authorize_dataset(
+        dataset_id,
+        normalized_purpose,
+    )
+
+    if (
+        record.classification
+        != CLASS_V2_AUTHORIZED_RESEARCH
+        or record.schema_version != "PV_MEMORY_V2"
+    ):
+        raise DatasetAuthorizationError(
+            "V2_RESEARCH_AUTHORIZATION_REQUIRED"
+        )
+
+    if not record.config_fingerprint:
+        raise DatasetAuthorizationError(
+            "V2_MISSING_CONFIG_FINGERPRINT"
+        )
+
+    trust_hashes = [
+        record.sha256,
+        record.config_fingerprint,
+        expected_source_sha256,
+        expected_ex5_sha256,
+        *expected_manifest_sha256.values(),
+    ]
+
+    for digest in trust_hashes:
+        if (
+            len(digest) != 64
+            or any(
+                character not in "0123456789abcdef"
+                for character in digest
+            )
+        ):
+            raise DatasetAuthorizationError(
+                "V2_INVALID_TRUST_HASH"
+            )
+
+    if not manifest_paths:
+        raise DatasetAuthorizationError(
+            "V2_MISSING_SESSION_MANIFESTS"
+        )
+
+    if set(manifest_paths) != set(
+        expected_manifest_sha256
+    ):
+        raise DatasetAuthorizationError(
+            "V2_MANIFEST_TRUST_SET_MISMATCH"
+        )
+
+    if record.canonical_path is None:
+        raise DatasetAuthorizationError(
+            "V2_MISSING_CANONICAL_PATH"
+        )
+
+    resolved_path = csv_path.resolve()
+
+    if resolved_path != record.canonical_path.resolve():
+        raise DatasetAuthorizationError(
+            "DATASET_PATH_SUBSTITUTION"
+        )
+
+    manifests: dict[str, Mapping[str, Any]] = {}
+
+    for session_id, manifest_path in manifest_paths.items():
+
+        raw_manifest = manifest_path.read_bytes()
+
+        actual_hash = hashlib.sha256(
+            raw_manifest
+        ).hexdigest()
+
+        if actual_hash != expected_manifest_sha256[
+            session_id
+        ]:
+            raise RecorderContractError(
+                f"V2_MANIFEST_SHA256_MISMATCH:{session_id}"
+            )
+
+        manifest = json.loads(
+            raw_manifest.decode("utf-8")
+        )
+
+        if not isinstance(manifest, dict):
+            raise RecorderContractError(
+                "V2_INVALID_MANIFEST_OBJECT"
+            )
+
+        validate_v2_session_manifest(manifest)
+
+        if manifest["session_id"] != session_id:
+            raise RecorderContractError(
+                "V2_MANIFEST_SESSION_ID_MISMATCH"
+            )
+
+        if manifest["dataset_id"] != dataset_id:
+            raise RecorderContractError(
+                "V2_MANIFEST_DATASET_ID_MISMATCH"
+            )
+
+        if manifest["source_sha256"] != expected_source_sha256:
+            raise RecorderContractError(
+                "V2_MANIFEST_SOURCE_HASH_MISMATCH"
+            )
+
+        if manifest["ex5_sha256"] != expected_ex5_sha256:
+            raise RecorderContractError(
+                "V2_MANIFEST_EX5_HASH_MISMATCH"
+            )
+
+        manifests[session_id] = manifest
+
+    raw_bytes = resolved_path.read_bytes()
+
+    if len(raw_bytes) != record.size_bytes:
+        raise DatasetAuthorizationError(
+            "DATASET_SIZE_MISMATCH"
+        )
+
+    if hashlib.sha256(raw_bytes).hexdigest() != record.sha256:
+        raise DatasetAuthorizationError(
+            "DATASET_SHA256_MISMATCH"
+        )
+
+    dataframe = validate_v2_snapshot_bytes(
+        raw_bytes,
+        expected_dataset_id=record.dataset_id,
+        expected_symbol=record.symbol,
+        expected_timeframe=record.timeframe,
+        expected_row_count=record.row_count,
+    )
+
+    session_counts = validate_v2_session_provenance(
+        dataframe,
+        manifests=manifests,
+        expected_config_fingerprint=(
+            record.config_fingerprint
+        ),
+    )
+
+    if set(session_counts) != set(manifests):
+        raise RecorderContractError(
+            "V2_SNAPSHOT_SESSION_SET_MISMATCH"
+        )
+
+    if record.session_id not in session_counts:
+        raise RecorderContractError(
+            "V2_REGISTERED_SESSION_NOT_FOUND"
+        )
+
+    return dataframe

@@ -400,3 +400,664 @@ def test_config_fingerprint_and_manifest_hash_verification(tmp_path: Path) -> No
             ex5_path=ex5,
             expected_config_fingerprint=fp,
         )
+
+
+# Phase E.1-A: Verified dataset byte ingestion
+
+
+def _make_e1a_registry(
+    csv_path: Path,
+    expected_rows: int = 2,
+) -> Any:
+    """Register a synthetic dataset for byte-integrity testing."""
+    import hashlib
+
+    raw = csv_path.read_bytes()
+    registry = reg.DatasetRegistry()
+
+    registry.register(
+        reg.DatasetRecord(
+            dataset_id="PV_V2_E1A_SYNTHETIC",
+            classification=reg.CLASS_V2_AUTHORIZED_RESEARCH,
+            schema_version="PV_MEMORY_V2",
+            symbol="XAUUSD",
+            timeframe="PERIOD_M1",
+            sha256=hashlib.sha256(raw).hexdigest(),
+            size_bytes=len(raw),
+            row_count=expected_rows,
+            date_range=(
+                "2026-12-08T00:00:00Z",
+                "2026-12-08T01:00:00Z",
+            ),
+            training_authorized=True,
+            calibration_authorized=False,
+            validation_authorized=False,
+            canonical_path=csv_path,
+            config_fingerprint="synthetic_config",
+            session_id="synthetic_session",
+        )
+    )
+
+    return registry
+
+
+def test_e1a_verified_bytes_are_parsed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A changed disk file must not replace verified in-memory bytes."""
+    import io
+
+    csv_path = tmp_path / "synthetic.csv"
+    csv_path.write_bytes(b"a,b\n1,2\n3,4\n")
+
+    registry = _make_e1a_registry(csv_path)
+    original_read_csv = reg.pd.read_csv
+
+    def mutate_before_parse(
+        source: Any,
+        *args: Any,
+        **kwargs: Any,
+    ) -> Any:
+        csv_path.write_bytes(b"a,b\n9,9\n8,8\n")
+
+        assert isinstance(source, io.BytesIO)
+
+        return original_read_csv(
+            source,
+            *args,
+            **kwargs,
+        )
+
+    monkeypatch.setattr(
+        reg.pd,
+        "read_csv",
+        mutate_before_parse,
+    )
+
+    df = registry.load_authorized_csv(
+        "PV_V2_E1A_SYNTHETIC",
+        csv_path,
+        "TRAINING",
+    )
+
+    assert df["a"].tolist() == [1, 3]
+    assert df["b"].tolist() == [2, 4]
+
+
+def test_e1a_row_count_mismatch_rejected(
+    tmp_path: Path,
+) -> None:
+    """Matching SHA256 alone must not bypass row-count validation."""
+    csv_path = tmp_path / "synthetic.csv"
+    csv_path.write_bytes(b"a,b\n1,2\n3,4\n")
+
+    registry = _make_e1a_registry(
+        csv_path,
+        expected_rows=3,
+    )
+
+    with pytest.raises(
+        reg.DatasetAuthorizationError,
+        match="DATASET_ROW_COUNT_MISMATCH",
+    ):
+        registry.load_authorized_csv(
+            "PV_V2_E1A_SYNTHETIC",
+            csv_path,
+            "TRAINING",
+        )
+
+
+def test_e1a_unauthorized_load_never_reads_bytes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Authorization must happen before reading any dataset bytes."""
+    registry = reg.DatasetRegistry()
+
+    def forbidden_read(
+        *args: Any,
+        **kwargs: Any,
+    ) -> bytes:
+        pytest.fail(
+            "Unauthorized dataset reached file reader"
+        )
+
+    monkeypatch.setattr(
+        Path,
+        "read_bytes",
+        forbidden_read,
+    )
+
+    with pytest.raises(
+        reg.DatasetAuthorizationError,
+        match="DATASET_HISTORICAL_ONLY",
+    ):
+        registry.load_authorized_csv(
+            reg.V1_HISTORICAL_DATASET_ID,
+            tmp_path / "forbidden.csv",
+            "TRAINING",
+        )
+
+
+# Phase E.1-A: Strict V2 snapshot schema validation
+
+
+def _make_v2_snapshot_bytes(
+    rows: list[dict[str, Any]],
+) -> bytes:
+    """Serialize synthetic V2 observations."""
+    import csv
+    import io
+
+    buffer = io.StringIO(newline="")
+
+    writer = csv.DictWriter(
+        buffer,
+        fieldnames=reg.V2_OBSERVATION_COLUMNS,
+    )
+
+    writer.writeheader()
+    writer.writerows(rows)
+
+    return buffer.getvalue().encode("utf-8")
+
+
+def _validate_test_snapshot(
+    raw_bytes: bytes,
+    expected_rows: int = 2,
+) -> Any:
+    return reg.validate_v2_snapshot_bytes(
+        raw_bytes,
+        expected_dataset_id="PV_V2_XAUUSD_PERIOD_M1",
+        expected_symbol="XAUUSD",
+        expected_timeframe="PERIOD_M1",
+        expected_row_count=expected_rows,
+    )
+
+
+def test_e1a_valid_v2_snapshot_accepted() -> None:
+    rows = [
+        _sample_v2_row(1796742507000),
+        _sample_v2_row(1796742508000),
+    ]
+
+    df = _validate_test_snapshot(
+        _make_v2_snapshot_bytes(rows)
+    )
+
+    assert len(df) == 2
+    assert tuple(df.columns) == reg.V2_OBSERVATION_COLUMNS
+
+
+def test_e1a_invalid_v2_header_rejected() -> None:
+    raw = b"a,b\n1,2\n3,4\n"
+
+    with pytest.raises(
+        reg.RecorderContractError,
+        match="V2_SNAPSHOT_HEADER_MISMATCH",
+    ):
+        _validate_test_snapshot(raw)
+
+
+def test_e1a_mixed_timeframes_rejected() -> None:
+    rows = [
+        _sample_v2_row(1796742507000),
+        _sample_v2_row(1796742508000),
+    ]
+
+    rows[1]["timeframe"] = "PERIOD_M3"
+
+    with pytest.raises(
+        reg.RecorderContractError,
+        match="V2_SNAPSHOT_TIMEFRAME_MISMATCH",
+    ):
+        _validate_test_snapshot(
+            _make_v2_snapshot_bytes(rows)
+        )
+
+
+def test_e1a_mixed_dataset_ids_rejected() -> None:
+    rows = [
+        _sample_v2_row(1796742507000),
+        _sample_v2_row(1796742508000),
+    ]
+
+    rows[1]["dataset_id"] = "UNRELATED_DATASET"
+
+    with pytest.raises(
+        reg.RecorderContractError,
+        match="V2_SNAPSHOT_DATASET_ID_MISMATCH",
+    ):
+        _validate_test_snapshot(
+            _make_v2_snapshot_bytes(rows)
+        )
+
+
+def test_e1a_duplicate_ticks_rejected() -> None:
+    rows = [
+        _sample_v2_row(1796742507000),
+        _sample_v2_row(1796742507000),
+    ]
+
+    with pytest.raises(
+        reg.RecorderContractError,
+        match="NON_MONOTONIC_OR_DUPLICATE_TICK",
+    ):
+        _validate_test_snapshot(
+            _make_v2_snapshot_bytes(rows)
+        )
+
+
+def test_e1a_invalid_spread_rejected() -> None:
+    rows = [
+        _sample_v2_row(1796742507000),
+        _sample_v2_row(1796742508000),
+    ]
+
+    rows[1]["spread_price"] = 99.0
+
+    with pytest.raises(
+        reg.RecorderContractError,
+        match="V2_SNAPSHOT_SPREAD_MISMATCH",
+    ):
+        _validate_test_snapshot(
+            _make_v2_snapshot_bytes(rows)
+        )
+
+
+def test_e1a_torn_snapshot_rejected() -> None:
+    raw = _make_v2_snapshot_bytes([
+        _sample_v2_row(1796742507000),
+        _sample_v2_row(1796742508000),
+    ])
+
+    with pytest.raises(
+        reg.RecorderContractError,
+        match="V2_SNAPSHOT_INCOMPLETE",
+    ):
+        _validate_test_snapshot(raw.rstrip(b"\r\n"))
+
+
+def test_e1a_invalid_formula_rejected() -> None:
+    rows = [
+        _sample_v2_row(1796742507000),
+        _sample_v2_row(1796742508000),
+    ]
+
+    rows[1]["formula_version"] = "LEGACY_FORMULA"
+
+    with pytest.raises(
+        reg.RecorderContractError,
+        match="V2_SNAPSHOT_FORMULA_MISMATCH",
+    ):
+        _validate_test_snapshot(
+            _make_v2_snapshot_bytes(rows)
+        )
+
+
+
+
+# Phase E.1-A: Multi-session provenance validation
+
+
+def _make_multisession_fixture() -> tuple[
+    Any,
+    dict[str, dict[str, Any]],
+    str,
+]:
+    """Build two consecutive synthetic recorder sessions."""
+
+    manifest1 = _sample_manifest()
+
+    manifest2 = dict(manifest1)
+    manifest2["session_id"] = "synthetic_session_2"
+    manifest2["startup_utc"] = "2026-12-08T15:08:28Z"
+
+    rows = [
+        _sample_v2_row(1796742507000),
+        _sample_v2_row(1796742508000),
+    ]
+
+    rows[1]["session_id"] = manifest2["session_id"]
+
+    dataframe = _validate_test_snapshot(
+        _make_v2_snapshot_bytes(rows)
+    )
+
+    manifests = {
+        manifest1["session_id"]: manifest1,
+        manifest2["session_id"]: manifest2,
+    }
+
+    fingerprint = reg.compute_recorder_config_fingerprint(
+        manifest1
+    )
+
+    return dataframe, manifests, fingerprint
+
+
+def test_e1a_multisession_provenance_accepted() -> None:
+    df, manifests, fingerprint = (
+        _make_multisession_fixture()
+    )
+
+    counts = reg.validate_v2_session_provenance(
+        df,
+        manifests=manifests,
+        expected_config_fingerprint=fingerprint,
+    )
+
+    assert len(counts) == 2
+    assert sum(counts.values()) == 2
+    assert all(count == 1 for count in counts.values())
+
+
+def test_e1a_unknown_session_rejected() -> None:
+    df, manifests, fingerprint = (
+        _make_multisession_fixture()
+    )
+
+    df.loc[1, "session_id"] = "unknown_session"
+
+    with pytest.raises(
+        reg.RecorderContractError,
+        match="V2_UNKNOWN_SESSION",
+    ):
+        reg.validate_v2_session_provenance(
+            df,
+            manifests=manifests,
+            expected_config_fingerprint=fingerprint,
+        )
+
+
+def test_e1a_session_config_change_rejected() -> None:
+    df, manifests, fingerprint = (
+        _make_multisession_fixture()
+    )
+
+    manifests["synthetic_session_2"]["profile_bars"] = 240
+
+    with pytest.raises(
+        reg.RecorderContractError,
+        match="V2_SESSION_CONFIG_MISMATCH",
+    ):
+        reg.validate_v2_session_provenance(
+            df,
+            manifests=manifests,
+            expected_config_fingerprint=fingerprint,
+        )
+
+
+def test_e1a_session_bin_count_mismatch_rejected() -> None:
+    df, manifests, fingerprint = (
+        _make_multisession_fixture()
+    )
+
+    df.loc[1, "bin_count"] = 32
+
+    with pytest.raises(
+        reg.RecorderContractError,
+        match="V2_SESSION_BIN_COUNT_MISMATCH",
+    ):
+        reg.validate_v2_session_provenance(
+            df,
+            manifests=manifests,
+            expected_config_fingerprint=fingerprint,
+        )
+
+
+def test_e1a_manifest_identity_mismatch_rejected() -> None:
+    df, manifests, fingerprint = (
+        _make_multisession_fixture()
+    )
+
+    manifests["synthetic_session_2"]["session_id"] = (
+        "incorrect_session_id"
+    )
+
+    with pytest.raises(
+        reg.RecorderContractError,
+        match="V2_MANIFEST_SESSION_ID_MISMATCH",
+    ):
+        reg.validate_v2_session_provenance(
+            df,
+            manifests=manifests,
+            expected_config_fingerprint=fingerprint,
+        )
+
+
+def test_e1a_cross_session_duplicate_rejected() -> None:
+    df, manifests, fingerprint = (
+        _make_multisession_fixture()
+    )
+
+    df.loc[1, "tick_server_msc"] = (
+        df.loc[0, "tick_server_msc"]
+    )
+
+    with pytest.raises(
+        reg.RecorderContractError,
+        match="NON_MONOTONIC_OR_DUPLICATE_TICK",
+    ):
+        reg.validate_v2_session_provenance(
+            df,
+            manifests=manifests,
+            expected_config_fingerprint=fingerprint,
+        )
+
+
+
+
+# Phase E.1-A: Authorized V2 ingestion integration
+
+
+def _make_authorized_snapshot_fixture(
+    tmp_path: Path,
+) -> dict[str, Any]:
+    """Create an independently registered synthetic snapshot."""
+    import hashlib
+    import json
+
+    manifest = _sample_manifest()
+
+    source_hash = hashlib.sha256(
+        b"synthetic_recorder_source"
+    ).hexdigest()
+
+    ex5_hash = hashlib.sha256(
+        b"synthetic_recorder_binary"
+    ).hexdigest()
+
+    manifest["source_sha256"] = source_hash
+    manifest["ex5_sha256"] = ex5_hash
+
+    manifest_path = tmp_path / "manifest.json"
+
+    manifest_path.write_text(
+        json.dumps(manifest),
+        encoding="utf-8",
+    )
+
+    manifest_hash = hashlib.sha256(
+        manifest_path.read_bytes()
+    ).hexdigest()
+
+    raw_bytes = _make_v2_snapshot_bytes([
+        _sample_v2_row(1796742507000),
+        _sample_v2_row(1796742508000),
+    ])
+
+    csv_path = tmp_path / "snapshot.csv"
+    csv_path.write_bytes(raw_bytes)
+
+    registry = reg.DatasetRegistry()
+
+    registry.register(
+        reg.DatasetRecord(
+            dataset_id=manifest["dataset_id"],
+            classification=reg.CLASS_V2_AUTHORIZED_RESEARCH,
+            schema_version="PV_MEMORY_V2",
+            symbol="XAUUSD",
+            timeframe="PERIOD_M1",
+            sha256=hashlib.sha256(raw_bytes).hexdigest(),
+            size_bytes=len(raw_bytes),
+            row_count=2,
+            date_range=(
+                "2026-12-08T15:08:27Z",
+                "2026-12-08T15:08:28Z",
+            ),
+            training_authorized=True,
+            calibration_authorized=False,
+            validation_authorized=False,
+            canonical_path=csv_path,
+            config_fingerprint=(
+                reg.compute_recorder_config_fingerprint(
+                    manifest
+                )
+            ),
+            session_id=manifest["session_id"],
+        )
+    )
+
+    return {
+        "registry": registry,
+        "dataset_id": manifest["dataset_id"],
+        "csv_path": csv_path,
+        "purpose": "TRAINING",
+        "manifest_paths": {
+            manifest["session_id"]: manifest_path,
+        },
+        "expected_manifest_sha256": {
+            manifest["session_id"]: manifest_hash,
+        },
+        "expected_source_sha256": source_hash,
+        "expected_ex5_sha256": ex5_hash,
+    }
+
+
+def test_e1a_authorized_snapshot_integration(
+    tmp_path: Path,
+) -> None:
+    kwargs = _make_authorized_snapshot_fixture(
+        tmp_path
+    )
+
+    df = reg.load_authorized_v2_snapshot(**kwargs)
+
+    assert len(df) == 2
+    assert tuple(df.columns) == reg.V2_OBSERVATION_COLUMNS
+    assert set(df["timeframe"]) == {"PERIOD_M1"}
+
+
+def test_e1a_manifest_tampering_rejected(
+    tmp_path: Path,
+) -> None:
+    kwargs = _make_authorized_snapshot_fixture(
+        tmp_path
+    )
+
+    manifest_path = next(
+        iter(kwargs["manifest_paths"].values())
+    )
+
+    with manifest_path.open("ab") as handle:
+        handle.write(b"\n")
+
+    with pytest.raises(
+        reg.RecorderContractError,
+        match="V2_MANIFEST_SHA256_MISMATCH",
+    ):
+        reg.load_authorized_v2_snapshot(**kwargs)
+
+
+def test_e1a_snapshot_tampering_rejected(
+    tmp_path: Path,
+) -> None:
+    kwargs = _make_authorized_snapshot_fixture(
+        tmp_path
+    )
+
+    csv_path = kwargs["csv_path"]
+
+    raw = csv_path.read_bytes()
+    modified = raw.replace(
+        b"3784.44",
+        b"3784.45",
+        1,
+    )
+
+    assert modified != raw
+    assert len(modified) == len(raw)
+
+    csv_path.write_bytes(modified)
+
+    with pytest.raises(
+        reg.DatasetAuthorizationError,
+        match="DATASET_SHA256_MISMATCH",
+    ):
+        reg.load_authorized_v2_snapshot(**kwargs)
+
+
+def test_e1a_wrong_source_identity_rejected(
+    tmp_path: Path,
+) -> None:
+    kwargs = _make_authorized_snapshot_fixture(
+        tmp_path
+    )
+
+    kwargs["expected_source_sha256"] = "a" * 64
+
+    with pytest.raises(
+        reg.RecorderContractError,
+        match="V2_MANIFEST_SOURCE_HASH_MISMATCH",
+    ):
+        reg.load_authorized_v2_snapshot(**kwargs)
+
+
+def test_e1a_wrong_ex5_identity_rejected(
+    tmp_path: Path,
+) -> None:
+    kwargs = _make_authorized_snapshot_fixture(
+        tmp_path
+    )
+
+    kwargs["expected_ex5_sha256"] = "b" * 64
+
+    with pytest.raises(
+        reg.RecorderContractError,
+        match="V2_MANIFEST_EX5_HASH_MISMATCH",
+    ):
+        reg.load_authorized_v2_snapshot(**kwargs)
+
+
+def test_e1a_unauthorized_purpose_rejected(
+    tmp_path: Path,
+) -> None:
+    kwargs = _make_authorized_snapshot_fixture(
+        tmp_path
+    )
+
+    kwargs["purpose"] = "VALIDATION"
+
+    with pytest.raises(
+        reg.DatasetAuthorizationError,
+        match="DATASET_NOT_AUTHORIZED_FOR_VALIDATION",
+    ):
+        reg.load_authorized_v2_snapshot(**kwargs)
+
+
+def test_e1a_missing_manifest_trust_rejected(
+    tmp_path: Path,
+) -> None:
+    kwargs = _make_authorized_snapshot_fixture(
+        tmp_path
+    )
+
+    kwargs["expected_manifest_sha256"] = {}
+
+    with pytest.raises(
+        reg.DatasetAuthorizationError,
+        match="V2_MANIFEST_TRUST_SET_MISMATCH",
+    ):
+        reg.load_authorized_v2_snapshot(**kwargs)
