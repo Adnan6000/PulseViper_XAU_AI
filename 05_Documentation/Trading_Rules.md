@@ -1,5 +1,8 @@
 # PulseViper XAU AI — Trading, Risk & Execution Rules
 
+> **Current operational authority — 2026-12-10:** E2-A/B/C are research and shadow-intelligence components only. They do not authorize a trade signal, position sizing, order routing, model training/promotion or live execution. A feature, statistical metric, software test or historical backtest cannot bypass independent model, data, broker, risk, shadow and execution gates. Preserve frozen C04/R03 and holdout controls. Future trading authorization requires a separate evidence-backed promotion decision; it is not implied by this roadmap.
+
+
 ## 1. Purpose
 
 This document explains the trading safety architecture of PulseViper XAU AI.

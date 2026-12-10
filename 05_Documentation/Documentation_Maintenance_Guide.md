@@ -1,5 +1,8 @@
 # PulseViper XAU AI — Documentation Maintenance Guide
 
+> **Current authority update — 2026-12-10:** For active E2 work, use `Current_Development_Status.md`, `Multi_Timeframe_Intelligence.md`, `Research_Methodology_and_Equations.md`, and `docs/QUANTUM_BRAIN_CURRENT_HANDOVER.md`. Preserve the separate 331-feature/C04/R03 scientific authority and all frozen manifests, protocols, evidence, ledgers and verdicts. Never merge the 140/220 E2 representation into the 331-feature contract. E2 counts are provisional engineering definitions, not predictive validation. Historical handovers are append-only context; do not rewrite them to imply later phases were complete when they were authored.
+
+
 ## 1. Purpose
 
 This guide defines how PulseViper documentation should be maintained.

@@ -1,5 +1,8 @@
 # PulseViper XAU AI — Testing & Scientific Validation Guide
 
+> **Current E2 testing overlay — 2026-12-10:** E2 shadow tests are `test_multi_timeframe_alignment.py`, `test_multi_timeframe_features.py`, and `test_multi_timeframe_fusion.py` under `04_Testing/ai/shadow/`. E1-F tests cover policy binding, statistical evidence contracts, ledger recomputation and research acceptance. Their presence in Git is not proof they have run in the current environment. Do not access protected VALIDATION/TEST data or run forward-observation workflows unless the exact frozen protocol authorizes that operation. See [Current Development Status](Current_Development_Status.md).
+
+
 ## 1. Purpose
 
 This document explains how testing works inside PulseViper XAU AI.
