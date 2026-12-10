@@ -3,7 +3,7 @@
 **Snapshot:** 2026-12-10  
 **Repository:** `Adnan6000/PulseViper_XAU_AI`  
 **Branch:** `feature/quantum-brain-v2`  
-**Local/remote HEAD reported by owner:** `84a12d932515c18a4574edcf22710ef11d2ee253`
+**Source baseline HEAD reported by owner before documentation refresh:** `84a12d932515c18a4574edcf22710ef11d2ee253`
 
 ## 1. Operational boundary
 
@@ -101,3 +101,7 @@ These three entries are unrelated to this documentation update and must be prese
 ## 10. Next milestone — E2-D
 
 Review feature semantics, redundancy, missing-data propagation, causal timestamps, warmup/session continuity, broker provenance, fingerprint coverage, and offline/runtime parity. Treat previous-developer notes as review questions until confirmed from source and tests. Do not invent thresholds. E2-E must wait for E2-D findings.
+
+## Documentation refresh commits
+
+The source-code baseline was `84a12d932515c18a4574edcf22710ef11d2ee253`. The documentation refresh was then committed in four documentation-only commits: `7490f21d81c6856c5f6ff46bc8451a254b7a3bb9`, `dab06e1f0d400d2204a7637b40b9699d978d67a8`, `abf568d31375bee76b05eb93c5cdcb40ee40d9ba`, and `bd2976d1126c673075aa350411d465f21d9d9801`. The remote branch therefore advanced beyond the owner-reported local source baseline. No application source, tests, protected data or model artifacts were changed by these documentation commits.

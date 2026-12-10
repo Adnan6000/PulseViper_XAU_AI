@@ -2,7 +2,7 @@
 
 **Snapshot:** 2026-12-10  
 **Branch:** `feature/quantum-brain-v2`  
-**Owner-reported local and remote HEAD:** `84a12d932515c18a4574edcf22710ef11d2ee253`
+**Owner-reported source baseline HEAD before documentation refresh:** `84a12d932515c18a4574edcf22710ef11d2ee253`
 
 ## Current position
 
@@ -56,3 +56,7 @@ At snapshot: no staged changes; modified `04_Testing/production_portability/test
 3. Complete E2-D with findings classified as confirmed, not confirmed or unresolved.
 4. Derive thresholds only from frozen policy or separately approved research.
 5. Propose E2-E only after E2-D is reviewed.
+
+## Documentation refresh commits
+
+The source-code baseline was `84a12d932515c18a4574edcf22710ef11d2ee253`. The documentation refresh was then committed in four documentation-only commits: `7490f21d81c6856c5f6ff46bc8451a254b7a3bb9`, `dab06e1f0d400d2204a7637b40b9699d978d67a8`, `abf568d31375bee76b05eb93c5cdcb40ee40d9ba`, and `bd2976d1126c673075aa350411d465f21d9d9801`. The remote branch therefore advanced beyond the owner-reported local source baseline. No application source, tests, protected data or model artifacts were changed by these documentation commits.
