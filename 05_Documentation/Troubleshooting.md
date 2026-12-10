@@ -1,5 +1,8 @@
 # PulseViper XAU AI — Troubleshooting & Recovery Guide
 
+> **E2 troubleshooting overlay — 2026-12-10:** For MTF issues, first classify the failure layer: alignment/context (`UNCOMPLETED_BAR_AT_DECISION`, stale or insufficient contiguous history, context mismatch), base features (not-ready regime, unavailable timeframe, invalid denominator, non-finite value), or fusion (base readiness/accounting mismatch, unavailable pair input, incomplete global set, hierarchy group incomplete, feature-name/fingerprint mismatch). Inspect the corresponding source and shadow test before changing policy. Do not fill missing values with zero, weaken fail-closed checks, extend decision timestamps, or change warmup/staleness defaults merely to suppress an error. Do not access protected VALIDATION/TEST data while troubleshooting E2. See [Multi-Timeframe Intelligence](Multi_Timeframe_Intelligence.md) and [Current Development Status](Current_Development_Status.md).
+
+
 ## 1. Purpose
 
 This guide explains how to diagnose common PulseViper XAU AI development, testing, research, artifact, and protected-data problems.

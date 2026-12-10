@@ -1,5 +1,8 @@
 # Repository Testing and Evidence Map
 
+> **Current E1/E2 test-source overlay — 2026-12-10:** The current branch also contains E2 shadow test sources: `04_Testing/ai/shadow/test_multi_timeframe_alignment.py`, `test_multi_timeframe_features.py`, and `test_multi_timeframe_fusion.py`. E1-F shadow test sources cover `test_research_policy_binding.py`, `test_statistical_evidence_contract.py`, `test_statistical_recomputation_engine.py`, and `test_research_acceptance_engine.py`. This is a source-presence index only; it does not assert that these tests were executed or passed in the current environment. Preserve the map's frozen-holdout and historical-evidence rules.
+
+
 > Generated from Git-tracked files only.
 > This index does not execute tests, models, VALIDATION, or TEST.
 
