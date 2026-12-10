@@ -31,12 +31,16 @@ cost_module: Any = importlib.import_module(
 
 # MT5 profit calculation modes supported by the
 # linear contract-size research accounting engine.
+# Verified against MQL5 ENUM_SYMBOL_CALC_MODE.
+# Mode 1 is FUTURES and requires a different
+# tick-value-based profit calculation contract.
+# It must not enter the linear accounting engine.
 LINEAR_CALCULATION_MODES = {
     0: "FOREX",
-    1: "FOREX_NO_LEVERAGE",
     2: "CFD",
     3: "CFDINDEX",
     4: "CFDLEVERAGE",
+    5: "FOREX_NO_LEVERAGE",
 }
 
 
@@ -441,6 +445,18 @@ class BrokerMetadataSnapshot:
     def to_cost_profile(self) -> Any:
         """Build the Phase E.1-C linear research profile."""
 
+        expected_mode = LINEAR_CALCULATION_MODES.get(
+            self.calculation_mode
+        )
+
+        if (
+            expected_mode is None
+            or expected_mode != self.calculation_mode_name
+        ):
+            raise BrokerMetadataError(
+                "UNSUPPORTED_OR_INCONSISTENT_PROFIT_CALCULATION_MODE"
+            )
+
         return cost_module.BrokerProfile(
             broker_id=self.broker_id,
             server_id=self.server_id,
@@ -701,7 +717,7 @@ class BrokerMetadataAdapter:
             )
 
         specification_id = _fingerprint({
-            "schema": "PV_BROKER_SPEC_V1",
+            "schema": "PV_BROKER_SPEC_V2",
             "broker": account_after["company"],
             "server": account_after["server"],
             "account_currency": (

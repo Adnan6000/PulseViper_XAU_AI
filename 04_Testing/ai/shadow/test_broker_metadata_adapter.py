@@ -460,11 +460,17 @@ def test_custom_symbol_rejected() -> None:
         capture(api)
 
 
-def test_unsupported_calculation_mode_rejected() -> None:
+@pytest.mark.parametrize(
+    "mode",
+    [1, 6, 32, 33, 34, 999],
+)
+def test_unsupported_calculation_mode_rejected(
+    mode: int,
+) -> None:
 
     api = FakeMT5()
 
-    api.symbol["trade_calc_mode"] = 5
+    api.symbol["trade_calc_mode"] = mode
 
     with pytest.raises(
         adapter.BrokerMetadataError,
@@ -474,18 +480,71 @@ def test_unsupported_calculation_mode_rejected() -> None:
 
 
 @pytest.mark.parametrize(
-    "mode",
-    [0, 1, 2, 3, 4],
+    "mode,expected_name",
+    [
+        (0, "FOREX"),
+        (2, "CFD"),
+        (3, "CFDINDEX"),
+        (4, "CFDLEVERAGE"),
+        (5, "FOREX_NO_LEVERAGE"),
+    ],
 )
 def test_supported_linear_modes(
     mode: int,
+    expected_name: str,
 ) -> None:
 
     api = FakeMT5()
 
     api.symbol["trade_calc_mode"] = mode
 
-    assert capture(api).calculation_mode == mode
+    snapshot = capture(api)
+
+    assert snapshot.calculation_mode == mode
+
+    assert (
+        snapshot.calculation_mode_name
+        == expected_name
+    )
+
+    assert (
+        snapshot.to_cost_profile().calculation_mode
+        == "LINEAR"
+    )
+
+
+def test_futures_never_enter_linear_cost_profile() -> None:
+
+    from dataclasses import replace
+
+    snapshot = replace(
+        capture(),
+        calculation_mode=1,
+        calculation_mode_name="FUTURES",
+    )
+
+    with pytest.raises(
+        adapter.BrokerMetadataError,
+        match="UNSUPPORTED_OR_INCONSISTENT_PROFIT_CALCULATION_MODE",
+    ):
+        snapshot.to_cost_profile()
+
+
+def test_inconsistent_calculation_name_rejected() -> None:
+
+    from dataclasses import replace
+
+    snapshot = replace(
+        capture(),
+        calculation_mode=2,
+        calculation_mode_name="FOREX",
+    )
+
+    with pytest.raises(
+        adapter.BrokerMetadataError,
+        match="UNSUPPORTED_OR_INCONSISTENT_PROFIT_CALCULATION_MODE",
+    ):
+        snapshot.to_cost_profile()
 
 
 @pytest.mark.parametrize(
