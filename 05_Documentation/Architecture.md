@@ -1,5 +1,8 @@
 # PulseViper XAU AI — System Architecture
 
+> **Current architecture overlay — 2026-12-10:** The earlier architecture descriptions remain useful for the V3–V10.2 and portable 331/C04/R03 lineages. The active E2 lane is documented in [Multi-Timeframe Intelligence](Multi_Timeframe_Intelligence.md). E2-A aligns M1/M5/M15/H1/H4 histories by completed-bar and availability timestamps; E2-B generates 140 ordered base features (28 per timeframe); E2-C adds 80 deterministic relationships for a provisional 220-feature representation. E2 does not replace the separate 331-feature portable contract and does not authorize training, signals or live execution. See [Current Development Status](Current_Development_Status.md) and [Research Methodology and Equations](Research_Methodology_and_Equations.md).
+
+
 ## 1. Purpose of This Document
 
 This document explains how PulseViper XAU AI is structured from raw market data to machine-learning research, risk management, shadow operation, and eventual execution.

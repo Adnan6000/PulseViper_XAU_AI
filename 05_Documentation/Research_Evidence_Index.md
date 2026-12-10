@@ -1,5 +1,8 @@
 # PulseViper XAU AI — Research Evidence Index
 
+> **Current research-lineage overlay — 2026-12-10:** This index's C04/R03 artifacts remain their own scientific evidence chain. The active E1-F/E2 chain is separate: frozen policy binding → statistical evidence contract → ledger-bound recomputation → research acceptance → causal MTF alignment → 140 base features → 220 provisional fused features. Commit IDs and source/test paths are in [Current Development Status](Current_Development_Status.md). E2 feature/test existence is not evidence of predictive skill or profitability. See [Research Methodology and Equations](Research_Methodology_and_Equations.md).
+
+
 ## 1. Purpose
 
 This document is the human-readable index for PulseViper XAU AI research evidence.

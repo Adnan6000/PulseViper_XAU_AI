@@ -1,5 +1,8 @@
 # PulseViper XAU AI — Module Reference & Developer Map
 
+> **Current module-map overlay — 2026-12-10:** Add these active research modules to the historical inventory: `02_AI/MarketIntelligence/research_policy_binding.py`, `statistical_evidence_contract.py`, `statistical_recomputation_engine.py`, `research_acceptance_engine.py`, `multi_timeframe_alignment.py`, `multi_timeframe_features.py`, and `multi_timeframe_fusion.py`. E2 shadow tests are under `04_Testing/ai/shadow/test_multi_timeframe_*.py`; E1-F shadow tests cover policy binding, statistical evidence contracts, recomputation and research acceptance. See [Multi-Timeframe Intelligence](Multi_Timeframe_Intelligence.md) and [Research Evidence Index](Research_Evidence_Index.md).
+
+
 ## 1. Purpose
 
 This document is a practical map of important PulseViper modules.

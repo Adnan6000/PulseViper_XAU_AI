@@ -1,5 +1,8 @@
 # PulseViper XAU AI — Developer & Student Guide
 
+> **Current onboarding note — 2026-12-10:** Start with the current status and current handover before following older V3–V10.2 / C04 / R03 examples. The active branch snapshot is `feature/quantum-brain-v2` at `84a12d932515c18a4574edcf22710ef11d2ee253`. E2-A/B/C are committed; E2-D is the next read-only feature-quality and causal-governance review. The 331-feature portable contract is separate from E2's 140 base / 220 fused representation. No E2 training or live trading is authorized. See [Current Development Status](Current_Development_Status.md), [Multi-Timeframe Intelligence](Multi_Timeframe_Intelligence.md), and [current developer handover](../docs/QUANTUM_BRAIN_CURRENT_HANDOVER.md).
+
+
 ## Purpose
 
 This is the main technical onboarding guide for developers, students, researchers, and maintainers working on PulseViper XAU AI.
