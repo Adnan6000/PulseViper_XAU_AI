@@ -108,4 +108,5 @@ Review feature semantics, redundancy, missing-data propagation, causal timestamp
 
 ## Documentation refresh commits
 
-The source-code baseline was `84a12d932515c18a4574edcf22710ef11d2ee253`. The documentation refresh was then committed in four documentation-only commits: `7490f21d81c6856c5f6ff46bc8451a254b7a3bb9`, `dab06e1f0d400d2204a7637b40b9699d978d67a8`, `abf568d31375bee76b05eb93c5cdcb40ee40d9ba`, and `bd2976d1126c673075aa350411d465f21d9d9801`. The remote branch therefore advanced beyond the owner-reported local source baseline. No application source, tests, protected data or model artifacts were changed by these documentation commits.
+The source-code baseline was `84a12d932515c18a4574edcf22710ef11d2ee253`. Documentation-only commits after that baseline include `7490f21d81c6856c5f6ff46bc8451a254b7a3bb9`, `dab06e1f0d400d2204a7637b40b9699d978d67a8`, `abf568d31375bee76b05eb93c5cdcb40ee40d9ba`, `bd2976d1126c673075aa350411d465f21d9d9801`, `5aae4980adc5e4691db14ac43f363d858aac0c60`, and `055e4719d816fe76790e1ca5ccb3ef548bd886ea`. The remote branch has advanced beyond the owner-reported local source baseline. No application source, tests, protected data or model artifacts were changed by these documentation commits.
+
