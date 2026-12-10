@@ -5,6 +5,10 @@
 **Branch:** `feature/quantum-brain-v2`  
 **Source baseline HEAD reported by owner before documentation refresh:** `84a12d932515c18a4574edcf22710ef11d2ee253`
 
+## Historical snapshot
+
+The original October 31, 2026 status document is preserved verbatim at [`docs/archive/Current_Development_Status_2026-10-31_historical.md`](../docs/archive/Current_Development_Status_2026-10-31_historical.md). Its contents are historical and do not supersede this December 10 status.
+
 ## 1. Operational boundary
 
 The active E2 lane is research-first multi-timeframe intelligence. E2-A/B/C implement causal alignment, normalized base features and deterministic cross-timeframe fusion. They do not authorize model fitting, model promotion, trading signals, order routing or live trading.

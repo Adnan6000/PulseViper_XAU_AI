@@ -51,6 +51,10 @@ Information Coefficient (Pearson and Spearman Rank IC), per-period Sharpe, Proba
 
 See [Research Methodology and Equations](05_Documentation/Research_Methodology_and_Equations.md) for formulas and assumptions. These methods are diagnostics and governance mechanisms, not proof of strategy edge.
 
+## Historical documentation archive
+
+The full pre-refresh README and October 31, 2026 status snapshot are preserved verbatim in [`docs/archive/`](archive/README_2026-10-31_historical.md) and [`Current_Development_Status_2026-10-31_historical.md`](archive/Current_Development_Status_2026-10-31_historical.md). These files are historical records, not current status authorities.
+
 ## Development lineage
 
 1. Original V1 market reasoning and audit foundation.
