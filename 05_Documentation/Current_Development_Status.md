@@ -1,142 +1,103 @@
 # PulseViper XAU AI — Current Development Status
 
-**Status snapshot:** 2026-10-31  
-**Repository:** [Adnan6000/PulseViper_XAU_AI](https://github.com/Adnan6000/PulseViper_XAU_AI)  
-**Working branch:** `feature/quantum-brain-v2`  
-**Snapshot base commit:** `d9f265ba990ef2cfedacfa3f24802592d5fc6345`  
-**Project objective:** Build a locally operated, CPU-friendly XAUUSD market-intelligence and trading system that can eventually support controlled real-money trading, but only after independent evidence, risk, broker, execution, and operational gates pass.
+**Snapshot:** 2026-12-10  
+**Repository:** `Adnan6000/PulseViper_XAU_AI`  
+**Branch:** `feature/quantum-brain-v2`  
+**Local/remote HEAD reported by owner:** `84a12d932515c18a4574edcf22710ef11d2ee253`
 
-> This document is the current project-status authority for the Quantum Brain V3–V10.2 development lane. Older C04/R03 sections elsewhere in the repository remain historical and protocol-specific records; they must not be read as the only current development activity.
+## 1. Operational boundary
 
-## 1. Current operational boundary
+The active E2 lane is research-first multi-timeframe intelligence. E2-A/B/C implement causal alignment, normalized base features and deterministic cross-timeframe fusion. They do not authorize model fitting, model promotion, trading signals, order routing or live trading.
 
-```text
-research / offline analysis     = allowed
-shadow prediction               = intended, pending V10.2 verification
-MT5 acquisition                 = read-only where explicitly implemented
-order placement                 = NOT AUTHORIZED
-live trading                    = NOT AUTHORIZED
-automatic champion promotion    = NOT AUTHORIZED
-```
+The portable 331-feature/C04/R03 lineage remains a separate research authority with its own data, feature, target, artifact, holdout and prospective-evidence records.
 
-A model prediction, backtest, hypothetical return, or shadow result is not an executable order and does not establish profitability. Keep the frozen champion checkpoint `edf7bf0458347d71` unchanged unless a separately approved, evidence-backed promotion process is completed.
+## 2. Verified phase history
 
-## 2. Development lineage
+| Phase | Commit | State |
+|---|---|---|
+| E1-F.3-A policy binding | `de859bbe2c6fb00b30652b9a11cc23b494390727` | Committed |
+| E1-F.3-B.1 evidence contract | `54e0ebf01d2b6f52cfe9575d6b87a7f14cefaa8d` | Committed |
+| E1-F.3-B.2 statistical recomputation | `3b6afcc3d4d3c6d280ca0233353b81e5e8c56799` | Committed |
+| E1-F.3-C acceptance engine | `6468d5ace488bde512237e93c27f8b1491290db8` | Committed |
+| E2-A causal alignment | `07d8936cac84344c38d3cce62b1f2205403b4ff2` | Committed |
+| E2-B 140 base features | `3bce4bfe5c8ace411e4e16095c03119a9991a184` | Committed |
+| E2-C 220-feature fusion | `84a12d932515c18a4574edcf22710ef11d2ee253` | Committed |
+| E2-D | — | Next review |
+| E2-E | — | Planned; gated on E2-D |
 
-| Stage | Purpose | Evidence reported in the supplied handover | Current interpretation |
-|---|---|---|---|
-| V1–V2 | Recorder, reaction labels, volume-pattern intelligence, temporal memory, stable memory and frozen champion | Foundational pipeline and checkpoint are present in the project history | Foundation; preserve frozen checkpoint |
-| V3 | Candidate learning and champion/challenger comparison | Earlier exploratory test: challenger about 44.89% vs champion 43.18% accuracy | Exploratory result, not forward proof |
-| V4 | Three-fold walk-forward validation | Challenger aggregate accuracy 46.74% vs majority baseline 35.87% | Historical walk-forward evidence; inspect exact reports before relying on it |
-| V5 | Spread-aware, non-overlapping session validation | 52.08% accuracy on 48 observations | Small sample; not a profitability claim |
-| V6 | Confidence calibration and WAIT intelligence | Tested model underperformed always-BUY baseline; promotion rejected | Do not promote |
-| V7 | Cost-sensitive decision intelligence | 100% WAIT under its uncertainty penalty | Diagnostic outcome; decision policy needs further research |
-| V8 | Frozen cost-sensitivity and WAIT diagnostics | Most WAIT decisions attributed to negative predicted expected payoff; one short Asia session | Narrow diagnostic sample |
-| V9 | Historical reversal audit | Original decisions unavailable for the screenshot's apparent BUY-low / SELL-high examples | No retrospective performance claim |
-| V10 | First forward shadow logger | Stale features prevented forward predictions | Superseded by bridge/logger work; no valid forward record implied |
-| V10.1 | Fast live feature bridge | One-shot report: Pyright 0 errors/0 warnings; PASS; 4,000 input observations; parity checked on 10; 0 numerical mismatches; max error 0; 30.58 seconds | One-shot parity success only; continuous freshness/latency remains unproven |
-| V10.2 | Forward shadow logger | Implementation drafted with prediction/feature timestamps, observed post-prediction entry quote, 60-second settlement, JSONL lifecycle and pending-record recovery | **NOT VERIFIED**: Pyright and end-to-end runtime evidence are still required |
+## 3. E2-A — causal alignment
 
-The metrics above are transcribed from the supplied development handover, not independently recomputed from the runtime CSV/JSON outputs in this repository snapshot.
+Source: `02_AI/MarketIntelligence/multi_timeframe_alignment.py`
 
-## 3. Current code map
+- Timeframes: M1, M5, M15, H1 and H4.
+- Bars are filtered by context, completion and availability.
+- Availability timestamps at or after decision time are excluded.
+- Bars closing at or after decision time are rejected as uncompleted.
+- Default policy: 60 contiguous bars, retain up to 256 bars, maximum latest-bar age of two timeframe periods.
+- These are engineering defaults, not empirically optimized thresholds.
+- Snapshots and policy identity are fingerprinted.
 
-Primary research modules under `02_AI/MarketIntelligence/` include:
+## 4. E2-B — base features
 
-- `pulseviper_candidate_learning_v3.py`
-- `pulseviper_walk_forward_v4.py`
-- `pulseviper_session_validation_v5.py`
-- `pulseviper_confidence_wait_v6.py`
-- `pulseviper_decision_intelligence_v7.py`
-- `pulseviper_decision_diagnostics_v8.py`
-- `pulseviper_reversal_audit_v9.py`
-- `pulseviper_shadow_logger_v10.py`
-- `pulseviper_fast_live_bridge_v10_1.py`
-- `pulseviper_shadow_logger_v10_2.py`
-- Supporting modules: pattern intelligence, reaction learning, temporal memory, stable memory V2, adaptive event discovery, drift monitoring, auto pipeline, training audit, and R03 discovery/overlay utilities.
+Source: `02_AI/MarketIntelligence/multi_timeframe_features.py`
 
-The presence of a module in GitHub proves that source is versioned; it does not prove that the module currently passes static analysis, tests, or runtime validation.
+- Schema: `PV_QB_MTF_FEATURES_V1`; version `1.0.0`.
+- 28 features per timeframe × 5 timeframes = 140 ordered features.
+- Default minimum feature history: 100 bars.
+- Policy defaults: ATR period 14; volatility lookback 60; minimum volatility samples 30; low/high percentiles 33/67; trend lookback 20; minimum trend efficiency 0.35; minimum trend move 1.0 ATR; strength move cap 3.0 ATR.
+- All these policy values are provisional engineering defaults, not empirically optimized thresholds.
+- Missing/unavailable timeframes remain explicit; no silent zero-imputation creates a complete vector.
 
-## 4. Immediate engineering priorities
+## 5. E2-C — fusion
 
-### P0 — Verify V10.2 before trusting any shadow output
+Source: `02_AI/MarketIntelligence/multi_timeframe_fusion.py`
 
-1. Run syntax compilation and Pyright against the exact branch source.
-2. Run focused tests for V10.2 and the fast bridge.
-3. Verify input feature freshness and reject stale/duplicate quotes.
-4. Prove broker-server timestamp alignment; do not assume the provisional UTC offset.
-5. Verify causal ordering: persist prediction before the later entry quote exists.
-6. Verify the complete lifecycle: `SHADOW_PREDICTION → SHADOW_ENTRY → SHADOW_OUTCOME`.
-7. Verify 60-second settlement, unresolved-record recovery after restart, idempotency and process locking.
-8. Confirm no trading API/order placement is reachable from this lane.
+- Schema: `PV_QB_MTF_FUSION_V1`; version `1.0.0`.
+- 10 pairs × 6 relationships = 60 pairwise features.
+- 12 global features and 8 hierarchy features.
+- 140 base + 80 fusion = 220 provisional features.
+- Pairwise relationships are unavailable if either timeframe is unavailable.
+- Global relationships require all five timeframes; denominator is not silently reduced.
+- Hierarchy group means may be individually available, while comparisons remain unavailable if a group is incomplete.
 
-### P1 — Stabilize the fast feature bridge
+## 6. E1 research infrastructure
 
-- Measure continuous refresh cadence, feature age, processing latency and missed updates.
-- Test Windows file-access contention and safe publication of generated outputs.
-- Avoid rebuilding the full historical reaction dataset on every refresh.
-- Record skipped/invalid rows and feature-generation failures explicitly.
+E1-F binds frozen research policy, strict statistical evidence, ledger-backed recomputation and research acceptance. Supporting methods include IC, Sharpe/PSR/DSR, CSCV/PBO, causal market-regime intelligence, multi-horizon outcomes and broker-bound execution-cost research.
 
-### P2 — Audit research validity
+A software acceptance gate is not proof of predictive skill. A descriptive metric does not prove its assumptions hold.
 
-- Reconcile each V3–V9 report with its exact input fingerprint, sample count, time window, baseline, cost assumptions and code revision.
-- Keep chronological separation and leakage controls.
-- Report trade coverage, class balance, confusion matrix, per-class recall, calibration, net expectancy after realistic costs and drawdown where applicable.
-- Keep historical replay separate from genuine forward predictions.
-- No candidate promotion based only on accuracy or a small exploratory sample.
+## 7. Separate historical lineages
 
-### P3 — Documentation and repository hygiene
+- V3–V10.2 modules and prior handovers remain historical development records.
+- Portable 331-feature/C04/R03 research has separate artifacts and protocols.
+- E2's 140/220 features do not replace the 331-feature contract.
+- Frozen manifests, protocols, evidence, ledgers and verdicts must not be rewritten as if they were current implementation.
 
-- Keep this status snapshot synchronized with actual code and evidence.
-- Maintain the existing migration manifests and historical R03/C04 evidence.
-- Preserve runtime ledgers, checkpoints, reports and raw recorder observations.
-- Remove only confirmed generated caches or demonstrably obsolete artifacts after reference checks. Do not bulk-delete data or experiment folders.
+## 8. Verification status
 
-## 5. Runtime evidence locations
+This is a source/repository audit, not a local test run. No claim is made that pytest, Pyright, integration tests, model evaluation or broker tests were executed during this documentation update.
 
-The local handover reports outputs under:
+E2 shadow tests:
+- `04_Testing/ai/shadow/test_multi_timeframe_alignment.py`
+- `04_Testing/ai/shadow/test_multi_timeframe_features.py`
+- `04_Testing/ai/shadow/test_multi_timeframe_fusion.py`
 
-```text
-01_Data/VolumeMemory/
-  StableMemoryV2/
-    CandidateLearningV3/
-    WalkForwardV4/
-    SessionValidationV5/
-    ConfidenceWaitV6/
-    DecisionIntelligenceV7/
-    DecisionDiagnosticsV8/
-    DriftReports/
-    ShadowLoggerV10/
-    checkpoints/
-    runs/
-  TemporalMemory/
-  live_pattern_features_v1.csv
-  pattern_features_v1.csv
-  reaction_outcomes_v1.csv
-  adaptive_events_v1.csv
-  adaptive_event_summary_v1.csv
-```
+E1-F shadow tests:
+- `test_research_policy_binding.py`
+- `test_statistical_evidence_contract.py`
+- `test_statistical_recomputation_engine.py`
+- `test_research_acceptance_engine.py`
 
-The supplied local audit identifies these as untracked on the user's working copy. They are not included in this GitHub branch snapshot. Their exact contents, hashes, and completeness have therefore **not** been independently verified here. Preserve them locally; do not delete or commit the entire data tree indiscriminately.
+## 9. Owner-reported local Git state
 
-## 6. Separate historical C04/R03 lineage
+- Branch and HEAD matched `origin/feature/quantum-brain-v2`.
+- No staged changes.
+- Modified: `04_Testing/production_portability/test_true_forward_observation_attestation.py` (one-line unstaged change).
+- Untracked: `01_Data/VolumeMemory/`.
+- Untracked: `04_Testing/production_portability/reports/`.
 
-The repository also contains a substantial portable 331-feature C04/R03 research and prospective-validation lineage. Its contracts, sealed TEST evidence, timestamp-basis failure records, and append-only ledgers remain historically important and must not be rewritten to make the Quantum Brain status appear newer.
+These three entries are unrelated to this documentation update and must be preserved. This is the owner-reported snapshot, not a claim about a later local state.
 
-The older R03 first-capture timestamp block is a separate lane. Do not conflate it with V10.2's forward-shadow lifecycle. Each lane needs its own evidence and status.
+## 10. Next milestone — E2-D
 
-## 7. Definition of done for the current milestone
-
-V10.2 is not complete until all of the following are evidenced:
-
-- Static analysis passes on the exact committed source.
-- Focused automated tests pass.
-- Fresh features are produced continuously with measured latency.
-- Broker clock/timezone basis is proven.
-- Predictions are persisted before any eligible entry quote.
-- Entry and outcome records are causally linked and idempotent.
-- 60-second settlement and restart recovery pass deterministic tests.
-- A sustained, genuine forward shadow session completes without stale inputs, duplicate records or missing lifecycle events.
-- Trading remains disabled throughout validation.
-
-Only after this milestone should the project move to longer-duration shadow evaluation, then demo/broker calibration, then independent risk and execution gates. No live authorization is implied by this roadmap.
+Review feature semantics, redundancy, missing-data propagation, causal timestamps, warmup/session continuity, broker provenance, fingerprint coverage, and offline/runtime parity. Treat previous-developer notes as review questions until confirmed from source and tests. Do not invent thresholds. E2-E must wait for E2-D findings.
