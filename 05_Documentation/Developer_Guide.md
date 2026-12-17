@@ -2130,3 +2130,7 @@ The active forward outcome framework enforces prospective anchoring before matur
      Capture Anchor FIRST -> Durably Append Anchor -> Verify Anchor Integrity -> Append Observation SECOND -> Verify Observation Integrity.
    - If observation append fails after anchor append succeeds, the anchor remains an orphan prospective anchor (never delete or truncate).
 <!-- GATE-15D-DEVELOPER-GUIDE:END -->
+
+## Trading foundations and theory references
+
+New developers should read [Trading Foundations, Broker Mechanics and Risk](Trading_Foundations_Broker_Mechanics_and_Risk.md) for broker, spread, pip/tick, costs and risk-sizing fundamentals, then [Theory and Research Reference](Theory_and_Research_Reference.md) for formulas and source traceability. Treat implementation status and authorization as separate questions; follow `Trading_Rules.md` for the current operational boundary.
