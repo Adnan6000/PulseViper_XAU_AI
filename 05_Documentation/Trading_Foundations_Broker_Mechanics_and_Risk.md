@@ -205,7 +205,7 @@ Leverage is exposure relative to required margin; it does not reduce the economi
 A simplified margin estimate:
 
 \[
-	ext{margin}approxrac{	ext{notional exposure}}{	ext{leverage}}
+\text{margin}\approx\frac{\text{notional exposure}}{\text{leverage}}
 \]
 
 Actual CFD margin can use instrument-specific rates, tiers, hedged-margin rules, currency conversion and dynamic risk settings. Margin is not the same as maximum loss.
