@@ -93,7 +93,7 @@ The numerator is net displacement; the denominator is total path length. If the 
 For price changes (\Delta C_t=C_t-C_{t-1}):
 
 \[
-Gain_t=\max(Delta C_t,0),qquad Loss_t=\max(-Delta C_t,0)
+Gain_t=\max(\Delta C_t,0),qquad Loss_t=\max(-\Delta C_t,0)
 \]
 
 \[
