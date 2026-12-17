@@ -23,7 +23,7 @@ PulseViper XAU AI is a research and engineering project for XAUUSD market intell
 | E1-F.3-C research acceptance engine | Committed |
 | E2-A causal MTF alignment | Committed |
 | E2-B normalized 140-feature MTF engine | Committed |
-| E2-C cross-timeframe fusion | Committed; current HEAD |
+| E2-C cross-timeframe fusion | Latest application-source milestone; branch later advanced through documentation-only commits |
 | E2-D feature quality, redundancy and causal-governance review | Next |
 | E2-E immutable feature contract | Planned, gated on E2-D |
 
