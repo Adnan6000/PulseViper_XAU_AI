@@ -1875,3 +1875,6 @@ The numerical results in this section are transcribed from the development hando
 
 Do not combine these records with the separate R03 append-only forward ledgers or treat one lane's progress as evidence for the other.
 
+## Related methodology references
+
+Use [Research Methodology and Equations](Research_Methodology_and_Equations.md) for E1/E2 formulas and assumptions, [Theory and Research Reference](Theory_and_Research_Reference.md) for source-traceable indicator/research methods, and [Trading Foundations, Broker Mechanics and Risk](Trading_Foundations_Broker_Mechanics_and_Risk.md) for broker-cost and risk concepts. These Markdown references do not supersede frozen machine-readable evidence.
