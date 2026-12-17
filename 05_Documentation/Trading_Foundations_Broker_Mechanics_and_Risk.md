@@ -275,17 +275,51 @@ Keep broker-specific cost evidence versioned and fingerprinted. Do not mix costs
 
 ## 10. What this means for PulseViper
 
-This repository contains broker-bound spread/commission/slippage/swap research references in its research lineage. That does not mean every broker comparison, live cost estimator, lot calculator or order-management safeguard described above is implemented.
+The repository has more than educational material: it contains a legacy calculation-only RiskEngine and a separate broker-bound execution-cost research pipeline. They are distinct components and must not be conflated.
 
-For each item, the documentation must use one of these labels:
+### 10.1 Legacy RiskEngine
 
-- **Implemented:** source code and tests demonstrate the behavior.
-- **Research-only:** calculation/analysis exists but is not connected to trading execution.
-- **Documented concept:** educational explanation only; no project implementation claim.
-- **Planned:** explicitly approved roadmap item, not current behavior.
-- **Not verified:** insufficient source/test evidence.
+Source: `02_AI/Core/risk_engine.py`; test: `04_Testing/ai/core/test_risk_engine.py`.
 
-The project's research modules and feature pipelines must not be represented as a live trading bot or profitability guarantee. Any future broker-specific runtime integration requires a separate, explicitly reviewed engineering gate.
+The engine calculates risk amount, validates stop-loss/take-profit direction, computes reward/risk, applies a configurable spread-points ceiling and derives position size from:
+
+[
+PositionSize=\frac{RiskAmount}{|Entry-SL|\times ValuePerPriceUnit}
+]
+
+Its defaults include 1% requested risk, 0.1%–2% clamp, fixed $1 risk for $3–$100 balances, $3 minimum balance, 0.01 volume step/minimum, 100 maximum lot size, 1.5 minimum reward/risk and 300 spread points. Confidence multipliers are 0 below 50, 0.50 from 50 to under 65, 0.75 from 65 to under 80 and 1.00 at 80 or above.
+
+**Critical limitations:** This module does not query broker specifications, determine the actual contract tick value, perform account-currency conversion, include commission/slippage/swap in its position-size formula, or connect to MT5/place orders. Its `value_per_price_unit` defaults to 1.0 and must not be assumed correct for XAUUSD. Its spread validation accepts `None`, so quote freshness/availability must be enforced by the caller. The small-account fixed-$1 policy is legacy code behavior, not a risk recommendation.
+
+### 10.2 Broker metadata and execution-cost research
+
+Sources:
+- `02_AI/MarketIntelligence/broker_metadata_adapter.py`
+- `02_AI/MarketIntelligence/adaptive_execution_cost.py`
+- `02_AI/MarketIntelligence/empirical_cost_intelligence.py`
+
+The broker metadata adapter is read-only: it consumes an already initialized MT5-compatible API and a resolved symbol. It does not initialize MT5, select symbols, submit orders or modify positions. The cost calculator requires an explicit broker/server/symbol/account/specification profile, validates contract size and volume min/max/step, and supports only specified linear calculation modes. Unsupported calculation modes fail closed.
+
+The adaptive cost calculator evaluates counterfactual BUY and SELL outcomes using executable bid/ask quotes, round-trip commission, entry/exit slippage, signed swap and FX conversion when needed. It does not connect to a broker or execute orders. Unknown required cost inputs raise errors rather than becoming zero.
+
+The empirical cost estimator is bound to broker/server/symbol/account/specification identity. It calculates descriptive distributions for spread and observed fill costs, checks timestamps/freshness and minimum sample policies, and supports baseline/conservative/stress percentiles. Its defaults (including 100 spread samples and 30 fills per leg/side group) are engineering evidence gates, not universal statistical sufficiency guarantees.
+
+**Critical distinction:** These research modules do not mean the legacy RiskEngine is broker-aware, nor do they authorize live execution. The broker-specific cost outputs are research estimates, not automatically connected to runtime order routing.
+
+### 10.3 Evidence and tests
+
+Relevant tests include:
+- `04_Testing/ai/core/test_risk_engine.py`
+- `04_Testing/ai/shadow/test_broker_metadata_adapter.py`
+- `04_Testing/ai/shadow/test_adaptive_execution_cost.py`
+- `04_Testing/ai/shadow/test_empirical_cost_intelligence.py`
+- `04_Testing/ai/shadow/test_information_coefficient.py`
+- `04_Testing/ai/shadow/test_sharpe_research_statistics.py`
+- `04_Testing/ai/shadow/test_overfitting_research.py`
+
+These paths establish that test files exist. This documentation audit inspected source and test definitions; it does not claim those tests were executed during this update.
+
+For the complete indicator and statistical-method source traceability catalogue, see [Theory and Research Reference](Theory_and_Research_Reference.md).
 
 ## 11. Glossary
 
