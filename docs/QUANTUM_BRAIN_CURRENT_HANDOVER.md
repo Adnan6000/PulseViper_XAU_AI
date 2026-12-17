@@ -1,10 +1,13 @@
 # PulseViper XAU AI — Current Developer Handover
 
-**Snapshot:** 2026-12-10  
+**Snapshot:** 2026-12-17 (source state rechecked; E2 source unchanged since the E2-C commit)  
 **Branch:** `feature/quantum-brain-v2`  
-**Owner-reported source baseline HEAD before documentation refresh:** `84a12d932515c18a4574edcf22710ef11d2ee253`
+**Latest source-code commit:** `84a12d932515c18a4574edcf22710ef11d2ee253` (E2-C)  
+**Development-branch HEAD at audit start:** `17e30e921cc8dd7d1be081ac00ee33f3a7af044b` (documentation-only commits after source baseline)
 
 ## Current position
+
+The branch HEAD advanced beyond the E2-C source commit through documentation-only commits; E2-C remains the latest application-source milestone. This handover does not claim that E2-D, model training, forward testing, execution or live deployment has occurred.
 
 E1-F.3-A/B.1/B.2/C and E2-A/B/C are committed. E2-C is the current HEAD. The next milestone is E2-D, a read-only review of MTF feature quality, redundancy, causal availability, missing-data propagation, warmup/session continuity, broker provenance and runtime parity.
 
@@ -45,7 +48,7 @@ Confirm EMA retained-history parity; ATR-percentile semantics; constant/redundan
 
 Do not access, rerun, tune or refit protected VALIDATION/TEST data. Do not initiate forward-observation or outcome-maturation workflows without the exact frozen authorization. Do not alter frozen manifests, protocols, ledgers, model artifacts or verdicts. Do not infer training or live-trading authorization from E2.
 
-## Owner-reported local working tree
+## Owner-reported local working tree (2026-12-10 snapshot)
 
 At snapshot: no staged changes; modified `04_Testing/production_portability/test_true_forward_observation_attestation.py`; untracked `01_Data/VolumeMemory/` and `04_Testing/production_portability/reports/`. Preserve all three. Avoid broad staging and destructive Git commands; stage only exact approved documentation files if a later local commit is requested.
 
