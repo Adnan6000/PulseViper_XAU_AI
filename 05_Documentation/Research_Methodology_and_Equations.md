@@ -97,3 +97,9 @@ The multi-horizon outcome generator supports 60-, 300- and 900-second horizons a
 ## Source modules
 
 `information_coefficient.py`, `sharpe_research_statistics.py`, `overfitting_research.py`, `multi_horizon_outcome_generator.py`, `adaptive_execution_cost.py`, `empirical_cost_intelligence.py`, `causal_regime_intelligence.py`, and the four E1-F modules above. Exact runtime behavior and policy defaults remain defined by source and frozen research artifacts.
+
+## Trading and broker mechanics (educational reference)
+
+For foundational definitions and worked formulas covering bid/ask, spread conversion, pips/points/ticks, contract and tick value, commission, swap, slippage, total cost, position sizing, risk budget, drawdown, leverage/margin and broker due diligence, see [Trading Foundations, Broker Mechanics and Risk](Trading_Foundations_Broker_Mechanics_and_Risk.md).
+
+That guide is deliberately broader than the current implementation. Its formulas are educational reference material unless a specific source module and test are identified. In particular, a documented lot-sizing formula does not imply PulseViper places orders or calculates live position size. Broker costs must remain bound to the exact legal entity, account type, symbol, contract specification, feed and observation period. Avoid double-counting spread when bid/ask fills already embed it.
