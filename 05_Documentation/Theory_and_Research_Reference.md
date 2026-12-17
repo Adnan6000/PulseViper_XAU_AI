@@ -390,7 +390,13 @@ Default configuration includes minimum body ratio 0.25, minimum displacement sco
 **Category:** Project-defined weighted confluence score.  
 **Project status:** Implemented in `02_AI/Core/fvg_quality_engine.py`.
 
-Default component weights are displacement 25, BOS 25, liquidity 20, mitigation 15 and structure 15. The code derives component scores from the available event columns and produces a weighted quality score/grade and confluence count.
+Default component weights are displacement 25, BOS 25, liquidity 20, mitigation 15 and structure 15. Each component is scaled from 0 to 100, then the weighted sum is:
+
+\[
+Q=0.25D+0.25B+0.20L+0.15M+0.15S
+\]
+
+where D, B, L, M and S are the respective component scores. The result is clipped to [0,100]. Grades are A at 80+, B at 65–under 80, C at 50–under 65, D above 0–under 50, and NONE at 0. The code derives component scores from available event columns and produces a weighted quality score/grade and confluence count.
 
 **Why used:** Summarizes several coded event flags into a compact descriptive score.  
 **Limitations:** The weights are hand-set, not estimated from a calibrated statistical model. The `fvg_institutional` output is a project label, not a verified claim about the actors behind the price movement.
