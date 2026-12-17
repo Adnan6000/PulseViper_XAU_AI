@@ -12,10 +12,10 @@
 
 Recursive form:
 
-[
-EMA_t=alpha C_t+(1-alpha)EMA_{t-1},qquad
+\[
+EMA_t=\alpha C_t+(1-\alpha)EMA_{t-1},qquad
 alpha=rac{2}{N+1}
-]
+\]
 
 where (C_t) is the current close and (N) is the span/period. The initial seed depends on the library's initialization behavior; PulseViper uses pandas `ewm(span=N, adjust=False)`.
 
@@ -30,16 +30,16 @@ where (C_t) is the current close and (N) is the span/period. The initial seed de
 
 Raw distance and slope:
 
-[
+\[
 Distance_{N,t}=C_t-EMA_{N,t},qquad
 Slope_{N,t}=EMA_{N,t}-EMA_{N,t-1}
-]
+\]
 
 The legacy trend direction is +1 when EMA20 > EMA50 > EMA200, -1 for the reverse ordering, and 0 otherwise. Its trend-strength field is:
 
-[
+\[
 Strength_t=|EMA20_t-EMA50_t|+|EMA50_t-EMA200_t|
-]
+\]
 
 **Why used:** Encodes relative trend alignment and separation as machine-readable features.  
 **Limitations:** The strength value is in price units and is not normalized by volatility. A stacked EMA state is a heuristic classification, not a statistically proven trend regime or a trading instruction.
@@ -51,21 +51,21 @@ Strength_t=|EMA20_t-EMA50_t|+|EMA50_t-EMA200_t|
 
 True Range:
 
-[
-TR_t=max(H_t-L_t, |H_t-C_{t-1}|, |L_t-C_{t-1}|)
-]
+\[
+TR_t=\max(H_t-L_t, |H_t-C_{t-1}|, |L_t-C_{t-1}|)
+\]
 
 A simple rolling ATR is:
 
-[
-ATR^{SMA}_{N,t}=rac{1}{N}sum_{i=0}^{N-1}TR_{t-i}
-]
+\[
+ATR^{SMA}_{N,t}=rac{1}{N}\sum_{i=0}^{N-1}TR_{t-i}
+\]
 
 Wilder's smoothed ATR uses a recursive smoothing update after initialization:
 
-[
+\[
 ATR^{Wilder}_t=rac{(N-1)ATR^{Wilder}_{t-1}+TR_t}{N}
-]
+\]
 
 **Important implementation distinction:** `02_AI/Features/volatility_features.py` uses a rolling simple mean for ATR14; `02_AI/Core/market_structure.py` also uses a rolling mean (with `min_periods=1`). Do not label those calculations “Wilder-smoothed ATR” without qualification.  
 **Why used:** Scales range/volatility, swing reversals and normalized price movement.  
@@ -76,9 +76,9 @@ ATR^{Wilder}_t=rac{(N-1)ATR^{Wilder}_{t-1}+TR_t}{N}
 **Category:** Established technical-analysis indicator associated with Perry J. Kaufman's Adaptive Moving Average (KAMA).  
 **Project status:** A Kaufman-style trailing path-efficiency calculation is implemented in `02_AI/Core/market_regime.py`.
 
-[
+\[
 ER_t=rac{|C_t-C_{t-N}|}{sum_{i=0}^{N-1}|C_{t-i}-C_{t-i-1}|}
-]
+\]
 
 The numerator is net displacement; the denominator is total path length. If the denominator is zero, implementation-specific missing/zero handling applies.
 
@@ -92,14 +92,14 @@ The numerator is net displacement; the denominator is total path length. If the 
 
 For price changes (Delta C_t=C_t-C_{t-1}):
 
-[
-Gain_t=max(Delta C_t,0),qquad Loss_t=max(-Delta C_t,0)
-]
+\[
+Gain_t=\max(Delta C_t,0),qquad Loss_t=\max(-Delta C_t,0)
+\]
 
-[
+\[
 RS_t=rac{AvgGain_t}{AvgLoss_t},qquad
 RSI_t=100-rac{100}{1+RS_t}
-]
+\]
 
 The recursive averaging coefficient (1/N) is Wilder-style. The code uses `ewm(alpha=1/N, min_periods=N, adjust=False)` rather than explicitly seeding the Wilder averages with the first N-period simple mean. It also replaces a zero average-loss denominator with missing, so a perfectly one-sided rising window can yield NaN rather than the platform-specific 100 value. Treat this as Wilder-coefficient smoothing, not guaranteed bit-for-bit Wilder/platform RSI parity.
 
@@ -111,12 +111,12 @@ The recursive averaging coefficient (1/N) is Wilder-style. The code uses `ewm(al
 **Category:** Conventional trend/momentum indicator commonly attributed to Gerald Appel.  
 **Project status:** Implemented in `02_AI/Features/momentum_features.py` with conventional 12/26/9 periods.
 
-[
+\[
 MACD_t=EMA_{12,t}-EMA_{26,t}
-]
-[
+\]
+\[
 Signal_t=EMA_9(MACD_t),qquad Histogram_t=MACD_t-Signal_t
-]
+\]
 
 **Why used:** Encodes the relationship between faster and slower smoothed price movement and its signal-line difference.  
 **Limitations:** Lagging and parameter-dependent; crossovers can whipsaw in ranges. It is a feature, not proof of edge.
@@ -125,9 +125,9 @@ Signal_t=EMA_9(MACD_t),qquad Histogram_t=MACD_t-Signal_t
 
 For lag (N):
 
-[
+\[
 ROC_{N,t}=rac{C_t-C_{t-N}}{C_{t-N}}	imes100
-]
+\]
 
 A raw momentum difference may instead be (M_{N,t}=C_t-C_{t-N}). These are not interchangeable: ROC is relative/percentage-scaled, while raw momentum is in price units.
 
@@ -142,17 +142,17 @@ A raw momentum difference may instead be (M_{N,t}=C_t-C_{t-N}). These are not in
 
 For open (O), high (H), low (L), close (C):
 
-[
-Body=|C-O|,quad Range=H-L
-]
-[
-UpperWick=H-max(O,C),quad LowerWick=min(O,C)-L
-]
-[
+\[
+Body=|C-O|,\quad Range=H-L
+\]
+\[
+UpperWick=H-\max(O,C),\quad LowerWick=\min(O,C)-L
+\]
+\[
 BodyRatio=rac{Body}{Range},quad
 UpperWickRatio=rac{UpperWick}{Range},quad
 LowerWickRatio=rac{LowerWick}{Range}
-]
+\]
 
 Zero-range bars are represented as missing ratios rather than dividing by zero. The source defines doji as body ratio < 0.10, marubozu > 0.90, and pinbar when either wick ratio > 0.60. It also defines bullish/bearish engulfing, inside/outside bars, and range expansion/compression relative to a 20-bar average.
 
@@ -168,13 +168,13 @@ The module computes True Range and a rolling ATR reference. A candidate extreme 
 
 Conceptually:
 
-[
+\[
 ReversalThreshold_t=k_{rev}	imes ATR_{reference,t}
-]
+\]
 
-[
+\[
 ExcursionATR=rac{|P_{extreme}-P_{prior swing}|}{ATR_{reference}}
-]
+\]
 
 The implementation uses the greater of candidate ATR and current ATR as its ATR reference to avoid a sharp ATR collapse on the confirmation bar making reversal artificially easy. Exact event placement is on the confirmation row; the actual extreme's origin index/time/price is stored separately.
 
@@ -200,10 +200,10 @@ A tolerance may be expressed as a price distance or normalized by volatility, de
 
 Pearson correlation:
 
-[
+\[
 r_{xy}=rac{sum_i(x_i-ar{x})(y_i-ar{y})}
 {sqrt{sum_i(x_i-ar{x})^2sum_i(y_i-ar{y})^2}}
-]
+\]
 
 Spearman's rank correlation is Pearson correlation applied to ranked observations; the project uses average ranks for ties.
 
@@ -215,9 +215,9 @@ Spearman's rank correlation is Pearson correlation applied to ranked observation
 **Category:** Portfolio-performance statistic; the classic Sharpe ratio is associated with William F. Sharpe's 1966 work on mutual fund performance.  
 **Project status:** Implemented in `02_AI/MarketIntelligence/sharpe_research_statistics.py`.
 
-[
+\[
 SR=rac{ar r}{s_r}
-]
+\]
 
 The source uses sample standard deviation ((ddof=1)) and does not automatically annualize. It calculates empirical skewness and raw kurtosis for the PSR calculation.
 
@@ -232,12 +232,12 @@ The source uses sample standard deviation ((ddof=1)) and does not automatically 
 
 The source's PSR form is:
 
-[
-PSR=Phileft(
-rac{(SR-SR^*)sqrt{T-1}}
+\[
+PSR=\Phi\left(
+rac{(SR-SR^*)\sqrt{T-1}}
 {sqrt{1-gamma_3 SR+rac{kappa-1}{4}SR^2}}
 ight)
-]
+\]
 
 where (SR^*) is the benchmark Sharpe, (T) sample count, (gamma_3) skewness, and (kappa) raw kurtosis. DSR evaluates PSR against an expected-maximum Sharpe benchmark reflecting the effective number of trials and dispersion of trial Sharpes. The implementation has special handling for one and two trials and uses the cited approximation for larger trial counts.
 
@@ -254,14 +254,14 @@ CSCV partitions the common return history into an even number of blocks, evaluat
 
 For candidate rank (r) among (N) candidates, the implementation uses:
 
-[
+\[
 omega=rac{r}{N+1},qquad
-logit=lnleft(rac{omega}{1-omega}ight)
-]
+logit=\ln\left(rac{omega}{1-omega}ight)
+\]
 
-[
+\[
 PBO=rac{#{splits:logitle0}}{#splits}
-]
+\]
 
 **Why used:** Estimates how often an in-sample-selected winner ranks poorly on complementary data under the declared candidate universe.  
 **Limitations:** It is not a replacement for chronological walk-forward evaluation, untouched holdouts or prospective validation. Results depend on the complete candidate universe, common aligned periods, metric choice and data assumptions. The source also provides a distinct purged validation planner; do not describe that planner as the same operation as CSCV.
@@ -293,7 +293,7 @@ A higher-timeframe candle may only be used after it is complete and available to
 
 The engine checks current close against structure levels known before the current candle, applies a configurable ATR break buffer (default 0.05 ATR), emits bullish/bearish BOS once per swing, and only then registers swings confirmed on the current candle. Context is classified as continuation or reversal relative to the supplied structure bias.
 
-A conceptual bullish break is (C_t > H_{known}+bcdot ATR_t); bearish is (C_t < L_{known}-bcdot ATR_t), where (H_{known}) / (L_{known}) are prior confirmed swing levels and (b) is the configured buffer. Exact event logic is defined by the source.
+A conceptual bullish break is (C_t > H_{known}+b\cdot ATR_t); bearish is (C_t < L_{known}-b\cdot ATR_t), where (H_{known}) / (L_{known}) are prior confirmed swing levels and (b) is the configured buffer. Exact event logic is defined by the source.
 
 **Why used:** Turns a confirmed structural level break into a causal event with a stable swing identity.  
 **Limitations:** BOS is a project operational definition, not proof of institutional order flow. Its meaning depends on swing confirmation and buffer settings.
@@ -305,17 +305,17 @@ A conceptual bullish break is (C_t > H_{known}+bcdot ATR_t); bearish is (C_t < L
 
 The module computes a rolling-mean True Range ATR (period 14 by default), candle body ratio and range-to-ATR expansion:
 
-[
+\[
 BodyRatio_t=\frac{|C_t-O_t|}{H_t-L_t},\qquad
 Expansion_t=\frac{H_t-L_t}{ATR_t}
-]
+\]
 
 A displacement flag is set when (BodyRatio_t\ge0.70) and (Expansion_t\ge1.50) under the default configuration. The score is:
 
-[
+\[
 Score_t=50\cdot BodyRatio_t+
 50\cdot\min\left(1,\frac{Expansion_t}{1.50}\right)
-]
+\]
 
 clipped to [0,100]. `institutional_move` is +1 for bullish displacement, -1 for bearish displacement, otherwise 0.
 
@@ -402,15 +402,15 @@ Default component weights are displacement 25, BOS 25, liquidity 20, mitigation 
 
 Percentage risk amount:
 
-[
+\[
 RiskAmount=Balance\times\frac{RiskPercent}{100}
-]
+\]
 
 Position-size formula:
 
-[
+\[
 PositionSize_{raw}=\frac{RiskAmount}{|Entry-SL|\times ValuePerPriceUnit}
-]
+\]
 
 The result is rounded down to the configured volume step (default 0.01), then bounded by minimum/maximum size. Defaults include 1% requested risk (clamped 0.1%–2%), $3 minimum balance, fixed $1 risk for balances from $3 through $100, 0.01 minimum size, 100 maximum size, minimum reward/risk 1.5 and maximum spread 300 points.
 
@@ -426,10 +426,10 @@ The result is rounded down to the configured volume step (default 0.01), then bo
 
 The adaptive calculator requires an explicit broker/server/symbol/account-currency/profit-currency/contract-size/tick/volume specification and supports only the declared linear calculation mode. It validates min/max/step volume. The cost scenario requires commission per lot round trip, entry/exit slippage and signed buy/sell swap inputs; missing costs raise an error rather than being treated as zero. Bid/ask quotes are used directly:
 
-[
+\[
 Gross_{BUY}=Bid_{exit}-Ask_{entry},\
 Gross_{SELL}=Bid_{entry}-Ask_{exit}
-]
+\]
 
 Commission is round-trip commission-per-lot × lots; slippage cost is (entry + exit adverse price movement) × contract size × lots × FX conversion. Spread is already embedded in executable-side bid/ask returns and must not be deducted a second time.
 
