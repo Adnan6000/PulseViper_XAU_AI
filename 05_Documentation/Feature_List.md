@@ -1633,3 +1633,7 @@ Therefore:
 > If feature meaning, timing, ordering, or broker semantics change, the model's scientific meaning may change even when the Python code still executes successfully.
 
 Feature contracts must be treated as carefully as model artifacts.
+
+## Formula and broker-cost references
+
+Feature names and definitions should be interpreted alongside [Theory and Research Reference](Theory_and_Research_Reference.md). Broker costs and trading-risk concepts are explained in [Trading Foundations, Broker Mechanics and Risk](Trading_Foundations_Broker_Mechanics_and_Risk.md). These guides do not replace frozen feature manifests or source-code contracts.
