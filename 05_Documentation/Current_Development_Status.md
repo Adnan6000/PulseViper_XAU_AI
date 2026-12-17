@@ -1,9 +1,14 @@
 # PulseViper XAU AI — Current Development Status
 
-**Snapshot:** 2026-12-10  
+**Snapshot:** 2026-12-17 (source audit; no newer application-code commit identified)  
 **Repository:** `Adnan6000/PulseViper_XAU_AI`  
 **Branch:** `feature/quantum-brain-v2`  
-**Source baseline HEAD reported by owner before documentation refresh:** `84a12d932515c18a4574edcf22710ef11d2ee253`
+**Latest source-code commit:** `84a12d932515c18a4574edcf22710ef11d2ee253` (E2-C)  
+**Development-branch HEAD at audit start:** `17e30e921cc8dd7d1be081ac00ee33f3a7af044b` (seven commits after source baseline; documentation-only changes)
+
+## Snapshot and Git identity
+
+The source-code baseline remains E2-C at `84a12d932515c18a4574edcf22710ef11d2ee253`. The development branch advanced to `17e30e921cc8dd7d1be081ac00ee33f3a7af044b` through seven documentation-only commits; no later application source change was found in that comparison. The documentation audit is being performed separately on `docs/scientific-documentation-audit-2026-12-17`. E2-D remains the next source-engineering milestone; this documentation refresh does not complete E2-D.
 
 ## Historical snapshot
 
@@ -92,7 +97,7 @@ E1-F shadow tests:
 - `test_statistical_recomputation_engine.py`
 - `test_research_acceptance_engine.py`
 
-## 9. Owner-reported local Git state
+## 9. Owner-reported local Git state (2026-12-10 snapshot)
 
 - Branch and HEAD matched `origin/feature/quantum-brain-v2`.
 - No staged changes.
@@ -107,6 +112,8 @@ These three entries are unrelated to this documentation update and must be prese
 Review feature semantics, redundancy, missing-data propagation, causal timestamps, warmup/session continuity, broker provenance, fingerprint coverage, and offline/runtime parity. Treat previous-developer notes as review questions until confirmed from source and tests. Do not invent thresholds. E2-E must wait for E2-D findings.
 
 ## Documentation refresh commits
+
+The seven commits between E2-C source commit `84a12d9` and development-branch HEAD `17e30e9` changed documentation only, as confirmed by commit comparison. The earlier list below records the first six commits; `17e30e921cc8dd7d1be081ac00ee33f3a7af044b` is the seventh (archive-link/handover-reference correction).
 
 The source-code baseline was `84a12d932515c18a4574edcf22710ef11d2ee253`. Documentation-only commits after that baseline include `7490f21d81c6856c5f6ff46bc8451a254b7a3bb9`, `dab06e1f0d400d2204a7637b40b9699d978d67a8`, `abf568d31375bee76b05eb93c5cdcb40ee40d9ba`, `bd2976d1126c673075aa350411d465f21d9d9801`, `5aae4980adc5e4691db14ac43f363d858aac0c60`, and `055e4719d816fe76790e1ca5ccb3ef548bd886ea`. The remote branch has advanced beyond the owner-reported local source baseline. No application source, tests, protected data or model artifacts were changed by these documentation commits.
 
