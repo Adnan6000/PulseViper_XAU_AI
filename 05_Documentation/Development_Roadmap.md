@@ -23,7 +23,7 @@ This roadmap should be updated whenever a major engineering or research gate is 
 
 # Historical Development Update — 2026-10-31 (Superseded by the 2026-12-17 E2 Status)
 
-The older R03-only position below records a distinct historical/protocol lane. The active feature branch now also contains Quantum Brain V3–V10.2 work. For the complete status and evidence qualifications, see [Current_Development_Status.md](Current_Development_Status.md).
+The older R03-only position below records a distinct historical/protocol lane. Its embedded V10.2 priority list and later migration-progress snippets are point-in-time records, not the current E2 or repository-migration status. The current migration disposition is [Repository Migration Readiness V2 — Current State](Repository_Migration_Readiness_v2_current.md), which records 78 READY and 77 review-executed items with zero review items remaining. The active feature branch now also contains Quantum Brain V3–V10.2 work. For the complete status and evidence qualifications, see [Current_Development_Status.md](Current_Development_Status.md).
 
 **Current milestone: V10.2 Forward Shadow Logger — implementation drafted; static analysis and end-to-end runtime verification pending.**
 
