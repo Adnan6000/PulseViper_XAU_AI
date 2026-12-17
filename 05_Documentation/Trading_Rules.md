@@ -1589,3 +1589,9 @@ evidence
 remain individually understandable and collectively safe.
 
 A valid trading decision is therefore the result of the complete authorized system—not a single classifier output.
+
+## Related educational reference
+
+The separate [Trading Foundations, Broker Mechanics and Risk](Trading_Foundations_Broker_Mechanics_and_Risk.md) guide explains broker execution models, bid/ask, spread/pip/tick conversions, commission, swap, slippage, position-sizing mathematics, leverage/margin and broker selection criteria for scalping, intraday and swing approaches. It is educational context only. It does not activate or implement the protected RiskEngine, broker-aware sizing, order routing or execution. Exact runtime rules remain controlled by source/configuration and authorization gates.
+
+For indicator/research equations and researcher attribution, see [Theory and Research Reference](Theory_and_Research_Reference.md) and [Research Methodology and Equations](Research_Methodology_and_Equations.md).
