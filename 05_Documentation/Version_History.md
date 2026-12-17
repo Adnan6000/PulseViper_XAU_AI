@@ -1,5 +1,7 @@
 # PulseViper XAU AI — Version History & Research Timeline
 
+> **History note — 2026-12-17:** E2-C (`84a12d9`) remains the latest application-source milestone identified in the branch comparison. The development branch subsequently advanced through documentation-only commits. The current documentation audit is isolated on `docs/scientific-documentation-audit-2026-12-17`; no application code or research artifacts are included in that branch's changes.
+
 > **Latest committed milestones — 2026-12-10:** E1-F.3-A policy binding (`de859bb`), E1-F.3-B.1 evidence contract (`54e0ebf`), E1-F.3-B.2 statistical recomputation (`3b6afcc`), E1-F.3-C acceptance engine (`6468d5a`), E2-A causal MTF alignment (`07d8936`), E2-B normalized 140-feature MTF intelligence (`3bce4bf`), and E2-C cross-timeframe fusion (`84a12d9`). Full hashes are in [Current Development Status](Current_Development_Status.md). These commits do not establish predictive performance or live authorization. Earlier history below remains historical.
 
 
