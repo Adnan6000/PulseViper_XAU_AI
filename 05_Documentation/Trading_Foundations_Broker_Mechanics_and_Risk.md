@@ -68,13 +68,13 @@ Let:
 - (s_p) = spread in price units;
 - (u) = the explicitly chosen pip size.
 
-[
+\[
 s_p=A-B
-]
+\]
 
-[
+\[
 	ext{spread in pips}=rac{A-B}{u}
-]
+\]
 
 **Example only:** If XAUUSD bid is 2030.10 and ask is 2030.25, the spread is 0.15 in price units. If (and only if) the broker's documented convention defines one pip as 0.01, that equals 15 such pips/points. The same quote could be described differently under another broker's convention.
 
@@ -82,9 +82,9 @@ s_p=A-B
 
 For a contract with (Q) base units/ounces per lot and (L) lots, where the quote currency is also the account currency:
 
-[
+\[
 	ext{spread cost}=(A-B)	imes Q	imes L
-]
+\]
 
 This simplified formula excludes currency conversion and assumes a linear contract. Use the broker's tick-value/contract specification for the actual instrument. For a standard XAUUSD CFD contract of 100 troy ounces per lot (only if the broker specifies 100), a 0.15 price spread at 1.00 lot corresponds to (0.15	imes100=$15) before commission and slippage.
 
@@ -98,9 +98,9 @@ This simplified formula excludes currency conversion and assumes a linear contra
 
 A useful all-in estimate is:
 
-[
+\[
 C_{total}=C_{spread}+C_{commission}+C_{slippage}+C_{swap}+C_{conversion}+C_{other}
-]
+\]
 
 Do not double-count spread: if a backtest enters at Ask and exits at Bid (or vice versa) using historical bid/ask quotes, spread is already reflected in those fills. Add only costs not already embedded.
 
@@ -108,9 +108,9 @@ Do not double-count spread: if a backtest enters at Ask and exits at Bid (or vic
 
 If commission is $3 per lot per side, a 0.50-lot trade opened and later closed costs:
 
-[
+\[
 3	imes0.50	imes2=$3.00
-]
+\]
 
 This assumes the fee is exactly $3 per lot per side and excludes other charges.
 
@@ -120,27 +120,27 @@ Risk must be calculated from the stop distance and instrument value, not selecte
 
 ### Risk budget
 
-[
-R_{$}=E	imesrac{r}{100}
-]
+\[
+R_{\$}=E	imesrac{r}{100}
+\]
 
 Where (E) is account equity and (r) is the chosen risk percentage.
 
-Example: $2,500 equity and 0.5% planned risk gives (R_{$}=$12.50). This is a mathematical example, not a recommendation that 0.5% is safe or suitable.
+Example: $2,500 equity and 0.5% planned risk gives (R_{\$}=$12.50). This is a mathematical example, not a recommendation that 0.5% is safe or suitable.
 
 ### General contract-based position size
 
 For a linear instrument whose quote currency equals the account currency:
 
-[
-L=rac{R_{$}-C_{fixed}}{D	imes Q+C_{variable}}
-]
+\[
+L=rac{R_{\$}-C_{fixed}}{D	imes Q+C_{variable}}
+\]
 
 A clearer practical form is to use the broker's loss-per-lot calculation:
 
-[
+\[
 L=rac{	ext{risk budget}}{	ext{estimated stop loss per 1.00 lot, including costs}}
-]
+\]
 
 Where:
 - (L) = lot size;
@@ -152,15 +152,15 @@ For FX pairs where the quote currency differs from the account currency, convert
 
 ### Pip-value method
 
-[
+\[
 	ext{pip value}=	ext{pip size}	imes	ext{units per lot}	imes L
-]
+\]
 
 Then:
 
-[
-L=rac{R_{$}}{	ext{stop pips}	imes	ext{pip value per pip per lot}+	ext{cost per lot}}
-]
+\[
+L=rac{R_{\$}}{	ext{stop pips}	imes	ext{pip value per pip per lot}+	ext{cost per lot}}
+\]
 
 The definition of “pip” and units per lot must match the symbol specification.
 
@@ -168,33 +168,33 @@ The definition of “pip” and units per lot must match the symbol specificatio
 
 For a linear contract:
 
-[
+\[
 	ext{gross loss}=|P_{entry}-P_{SL}|	imes Q	imes L
-]
+\]
 
 Actual loss may be larger due to gaps, slippage, spread changes, commission and financing. A stop order is not a guaranteed execution price during fast or discontinuous markets unless the product explicitly provides guaranteed-stop terms.
 
 ### Risk/reward ratio
 
-[
+\[
 RR=rac{|P_{TP}-P_{entry}|}{|P_{entry}-P_{SL}|}
-]
+\]
 
 This is a price-distance ratio. It is not a win-probability estimate and does not include asymmetric costs unless monetary net outcomes are used.
 
 ### Expectancy
 
-[
-mathbb{E}[R]=p_woverline{W}-(1-p_w)overline{L}
-]
+\[
+\mathbb{E}[R]=p_w\overline{W}-(1-p_w)\overline{L}
+\]
 
 Where (p_w) is win probability, (overline W) average win and (overline L) average loss, all measured in the same unit (for example, R-multiples) and after costs for net expectancy. A positive historical estimate can be noisy and may not persist.
 
 ### Drawdown
 
-[
+\[
 DD_t=rac{PeakEquity_t-Equity_t}{PeakEquity_t}	imes100%
-]
+\]
 
 Maximum drawdown is the maximum observed (DD_t) over the selected period. State whether drawdown is based on balance or equity; floating P/L makes these differ.
 
@@ -204,9 +204,9 @@ Leverage is exposure relative to required margin; it does not reduce the economi
 
 A simplified margin estimate:
 
-[
+\[
 	ext{margin}approxrac{	ext{notional exposure}}{	ext{leverage}}
-]
+\]
 
 Actual CFD margin can use instrument-specific rates, tiers, hedged-margin rules, currency conversion and dynamic risk settings. Margin is not the same as maximum loss.
 
@@ -283,9 +283,9 @@ Source: `02_AI/Core/risk_engine.py`; test: `04_Testing/ai/core/test_risk_engine.
 
 The engine calculates risk amount, validates stop-loss/take-profit direction, computes reward/risk, applies a configurable spread-points ceiling and derives position size from:
 
-[
+\[
 PositionSize=\frac{RiskAmount}{|Entry-SL|\times ValuePerPriceUnit}
-]
+\]
 
 Its defaults include 1% requested risk, 0.1%–2% clamp, fixed $1 risk for $3–$100 balances, $3 minimum balance, 0.01 volume step/minimum, 100 maximum lot size, 1.5 minimum reward/risk and 300 spread points. Confidence multipliers are 0 below 50, 0.50 from 50 to under 65, 0.75 from 65 to under 80 and 1.00 at 80 or above.
 
