@@ -1,6 +1,6 @@
 # PulseViper XAU AI
 
-**Documentation snapshot:** 2026-12-10  
+**Documentation snapshot:** 2026-12-17  
 **Repository:** [Adnan6000/PulseViper_XAU_AI](https://github.com/Adnan6000/PulseViper_XAU_AI)  
 **Active branch:** `feature/quantum-brain-v2`  
 **Baseline commit:** `84a12d932515c18a4574edcf22710ef11d2ee253`
@@ -90,6 +90,11 @@ Historical handovers and frozen protocols are retained as historical records. Th
 - [Version History](05_Documentation/Version_History.md)
 - [Multi-Timeframe Intelligence](05_Documentation/Multi_Timeframe_Intelligence.md)
 - [Research Methodology and Equations](05_Documentation/Research_Methodology_and_Equations.md)
+- [Trading Foundations, Broker Mechanics and Risk](05_Documentation/Trading_Foundations_Broker_Mechanics_and_Risk.md)
+
+## Trading foundations and broker due diligence
+
+The trading reference explains broker execution models, legal-entity/regulatory checks, bid/ask spread, points/pips/ticks, commission, swap, slippage, position sizing, risk limits, leverage/margin and broker-selection criteria for scalping, intraday and swing approaches. It is educational material, not a broker endorsement. Exact symbol specifications and account terms must be verified with the contracting broker entity. See [Trading Foundations, Broker Mechanics and Risk](05_Documentation/Trading_Foundations_Broker_Mechanics_and_Risk.md).
 
 ## Safety and evidence rules
 
