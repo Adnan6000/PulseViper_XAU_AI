@@ -1,5 +1,12 @@
 # PulseViper XAU AI
 
+> **Repository branch note — 2026-12-17:** This README is on `main`, which is the older baseline branch. Active development currently continues on `feature/quantum-brain-v2`. The latest documentation audit and source-aligned technical documentation are maintained separately on [the documentation audit branch](https://github.com/Adnan6000/PulseViper_XAU_AI/tree/docs/scientific-documentation-audit-2026-12-17). Its [updated project README](https://github.com/Adnan6000/PulseViper_XAU_AI/blob/docs/scientific-documentation-audit-2026-12-17/README.md) explains the E1/E2 research status, current feature lineage, architecture, broker-cost research, theory, and risk formulas.
+>
+> **Important:** The detailed status and metrics later in this README are a historical snapshot dated 2026-10-05. They describe the older C04/R03 research lineage and must not be read as the current status of the active development branch. The active branch has since added E1 and E2 research infrastructure. Those source changes are intentionally not merged into `main` by this documentation-only update.
+>
+> **Live-trading boundary:** Documentation updates, research milestones, feature counts, and software tests do not establish a profitable strategy or authorize live trading. Live execution remains subject to explicit, independently verified safety and authorization gates.
+
+
 An AI-assisted XAUUSD trading system being developed for controlled real-money live trading, using research-first validation, broker calibration, risk management, and documented evidence gates.
 
 > **Disclaimer:** This project is for educational, research, and automation purposes only. It does not provide financial advice and does not guarantee trading outcomes.
