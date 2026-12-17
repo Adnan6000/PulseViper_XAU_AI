@@ -52,3 +52,7 @@ Review EMA dependence on retained history and offline/runtime parity; inherited 
 ## Authorization
 
 E2-A/B/C do not train a model, authorize signals, size positions or route orders. E2-E feature-contract freezing must wait for E2-D review and the governing research policy.
+
+## Related mathematical references
+
+The broader indicator and statistical-method catalogue is [Theory and Research Reference](Theory_and_Research_Reference.md); the E1/E2 equations and assumptions remain in [Research Methodology and Equations](Research_Methodology_and_Equations.md). Broker cost and risk concepts are covered separately in [Trading Foundations, Broker Mechanics and Risk](Trading_Foundations_Broker_Mechanics_and_Risk.md).
