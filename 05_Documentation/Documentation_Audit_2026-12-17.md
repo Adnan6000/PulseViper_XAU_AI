@@ -125,9 +125,9 @@ All 33 tracked Markdown paths at the audit-start tree were inventoried.
 | docs/QUANTUM_BRAIN_CURRENT_HANDOVER.md | Updated to 2026-12-17 source snapshot |
 | docs/QUANTUM_BRAIN_DEVELOPMENT_HANDOVER.md | Labelled as 2026-12-08 historical handover; technical record preserved |
 | docs/archive/Current_Development_Status_2026-10-31_historical.md | Reviewed; historical snapshot preserved unchanged |
-| docs/archive/README_2026-10-31_historical.md | Reviewed; historical snapshot preserved unchanged |
+| docs/archive/README_2026-10-31_historical.md | Historical text preserved; archive-relative links corrected for navigation |
 
-Historical and frozen records are not files to overwrite simply because they are old. They are retained as provenance and must be read with their snapshot dates and current authority links.
+Historical and frozen records are not files to overwrite simply because they are old. They are retained as provenance and must be read with their snapshot dates and current authority links. The archived README received only a wrapper note and relative-link corrections; its historical status claims were not rewritten.
 
 ## 6. Maintained documentation updated on this branch
 
