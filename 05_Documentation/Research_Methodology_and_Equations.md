@@ -98,6 +98,10 @@ The multi-horizon outcome generator supports 60-, 300- and 900-second horizons a
 
 `information_coefficient.py`, `sharpe_research_statistics.py`, `overfitting_research.py`, `multi_horizon_outcome_generator.py`, `adaptive_execution_cost.py`, `empirical_cost_intelligence.py`, `causal_regime_intelligence.py`, and the four E1-F modules above. Exact runtime behavior and policy defaults remain defined by source and frozen research artifacts.
 
+## Theory and indicator traceability
+
+For source-mapped explanations of EMA, ATR, RSI, MACD, Kaufman-style efficiency ratio, candle geometry, adaptive causal swings, equal-high/low liquidity heuristics, IC, Sharpe/PSR/DSR, CSCV/PBO and purged validation, see [Theory and Research Reference](Theory_and_Research_Reference.md). It identifies attribution, formulas, source locations, rationale and limitations; it does not imply a validated trading edge.
+
 ## Trading and broker mechanics (educational reference)
 
 For foundational definitions and worked formulas covering bid/ask, spread conversion, pips/points/ticks, contract and tick value, commission, swap, slippage, total cost, position sizing, risk budget, drawdown, leverage/margin and broker due diligence, see [Trading Foundations, Broker Mechanics and Risk](Trading_Foundations_Broker_Mechanics_and_Risk.md).
