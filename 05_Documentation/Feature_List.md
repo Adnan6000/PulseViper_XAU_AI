@@ -1,5 +1,7 @@
 # PulseViper XAU AI — Feature Contract & Feature Guide
 
+> **Current contract boundary — 2026-12-17:** The portable 331-feature contract and E2's provisional 140-base/220-fused feature representation are separate lineages. Do not combine their counts, ordering, fingerprints or validation evidence. E2-A/B/C are committed; E2-D review is pending. See [Multi-Timeframe Intelligence](Multi_Timeframe_Intelligence.md), [Current Development Status](Current_Development_Status.md), and [Documentation Audit](Documentation_Audit_2026-12-17.md). For formulas and source semantics, see [Theory and Research Reference](Theory_and_Research_Reference.md).
+
 > **Current feature-contract overlay — 2026-12-10:** This guide's portable 331-feature/C04 contract is a separate lineage and must remain intact. The active E2 lane defines a distinct `PV_QB_MTF_FEATURES_V1` base representation (28 features × M1/M5/M15/H1/H4 = 140) and `PV_QB_MTF_FUSION_V1` adds 80 deterministic relationships for 220 provisional features. These are not a replacement, merge, or new version of the 331-feature contract. Exact E2 feature names, formulas and availability behavior are in [Multi-Timeframe Intelligence](Multi_Timeframe_Intelligence.md).
 
 
