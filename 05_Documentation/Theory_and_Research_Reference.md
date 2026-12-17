@@ -466,3 +466,22 @@ The presence of a calculation in source code establishes only that a calculation
 - risk controls being enforced at runtime.
 
 For current phase, evidence and authorization status, use [Current Development Status](Current_Development_Status.md), [Research Evidence Index](Research_Evidence_Index.md), and [Testing Guide](Testing_Guide.md). For equations already specific to E2 and E1 research engines, use [Research Methodology and Equations](Research_Methodology_and_Equations.md).
+
+## 29. Selected references and attribution
+
+These references explain the origin or published method behind named indicators/statistics. They do not establish that PulseViper's implementation is identical to the original method, nor that the method has a profitable edge on XAUUSD.
+
+1. **Wilder, J. Welles Jr. (1978).** *New Concepts in Technical Trading Systems*. Trend Research. Reference for the original RSI, True Range/ATR and Directional Movement material. [Bibliographic record](https://books.google.com/books?vid=ISBN0894590278). PulseViper's ATR smoothing and RSI initialization differ in the specific ways described above.
+2. **Kaufman, Perry J. (1995).** *Smarter Trading: Improving Performance in Changing Markets*. McGraw-Hill. Reference for the Efficiency Ratio and Kaufman's Adaptive Moving Average family. PulseViper's market-regime module uses the trailing path-efficiency ratio; it does not thereby implement full KAMA. [Kaufman's ER discussion](https://www.nzdr.ru/data/media/biblio/kolxoz/F/FT/Kaufman%20P.J.%20Smarter%20trading%20%28MGH%2C%201995%29%28ISBN%200070340021%29%28267s%29_FT_.pdf).
+3. **Appel, Gerald (2005).** *Technical Analysis: Power Tools for Active Investors*. Financial Times/Prentice Hall. Reference for MACD; Appel identifies MACD as his late-1970s invention. [Publisher/book record](https://www.informit.com/store/technical-analysis-power-tools-for-active-investors-9780131479029).
+4. **Sharpe, William F. (1966).** “Mutual Fund Performance.” *The Journal of Business*, 39(1), Part 2, 119–138. [DOI: 10.1086/294846](https://doi.org/10.1086/294846). PulseViper reports per-period Sharpe and does not automatically annualize.
+5. **Bailey, David H., and Marcos López de Prado (2014).** “The Deflated Sharpe Ratio: Correcting for Selection Bias, Backtest Overfitting and Non-Normality.” *The Journal of Portfolio Management*, 40(5), 94–107. [SSRN record](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2460551). PulseViper's PSR/DSR implementation follows this research framework with explicit code-level assumptions and approximations.
+6. **Bailey, David H., Jonathan M. Borwein, Marcos López de Prado, and Qiji Jim Zhu (2017).** “The Probability of Backtest Overfitting.” *The Journal of Computational Finance*. [DOI: 10.21314/JCF.2016.322](https://doi.org/10.21314/JCF.2016.322) and [institutional publication record](https://scholarworks.wmich.edu/math_pubs/42). The paper presents CSCV as a framework for estimating PBO; PulseViper's code should be interpreted according to its exact split/ranking implementation.
+7. **López de Prado, Marcos (2018).** *Advances in Financial Machine Learning*. Wiley. Reference for financial-ML validation practices including purging and embargo concepts. The repository's split planner is an implementation-specific utility; it is not a substitute for verifying the downstream data loader's actual isolation.
+8. **Pearson correlation and Spearman rank correlation.** These are standard statistical association measures named for Karl Pearson and Charles Spearman. They are descriptive measures of linear and monotonic association, respectively; neither implies causation. The IC implementation uses average ranks for ties.
+
+### Attribution boundaries
+
+- Wilder, Kaufman, Appel, Sharpe, Bailey, Borwein, López de Prado, Zhu, Pearson and Spearman are cited only for the named indicator/statistical method they are associated with.
+- No researcher is credited with PulseViper's custom swing state machine, displacement score, equal-high/low tolerance, sweep validator, FVG quality weights, market-regime thresholds, E2 fusion schema or broker-cost policy. Those are project-specific engineering definitions.
+- “SMC”, “ICT”, “institutional liquidity”, “order block”, “fair value gap”, “BOS” and “liquidity sweep” are not treated here as a single peer-reviewed scientific theory. Where the repository uses these labels, the source-code event definition is the operational authority.
