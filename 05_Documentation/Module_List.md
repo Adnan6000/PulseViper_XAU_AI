@@ -1,5 +1,7 @@
 # PulseViper XAU AI — Module Reference & Developer Map
 
+> **Source snapshot — 2026-12-17:** Module descriptions must be read with the current phase boundary: E2-A/B/C are research/shadow-intelligence components, E2-D remains pending, and the portable 331-feature/C04/R03 lane is separate. Broker-cost research modules do not turn the legacy RiskEngine into a broker-aware execution service. See [Current Development Status](Current_Development_Status.md), [Theory and Research Reference](Theory_and_Research_Reference.md), and [Trading Foundations](Trading_Foundations_Broker_Mechanics_and_Risk.md).
+
 > **Current module-map overlay — 2026-12-10:** Add these active research modules to the historical inventory: `02_AI/MarketIntelligence/research_policy_binding.py`, `statistical_evidence_contract.py`, `statistical_recomputation_engine.py`, `research_acceptance_engine.py`, `multi_timeframe_alignment.py`, `multi_timeframe_features.py`, and `multi_timeframe_fusion.py`. E2 shadow tests are under `04_Testing/ai/shadow/test_multi_timeframe_*.py`; E1-F shadow tests cover policy binding, statistical evidence contracts, recomputation and research acceptance. See [Multi-Timeframe Intelligence](Multi_Timeframe_Intelligence.md) and [Research Evidence Index](Research_Evidence_Index.md).
 
 
