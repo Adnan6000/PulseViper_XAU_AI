@@ -2,14 +2,18 @@
 
 **Documentation snapshot:** 2026-12-17  
 **Repository:** [Adnan6000/PulseViper_XAU_AI](https://github.com/Adnan6000/PulseViper_XAU_AI)  
-**Active branch:** `feature/quantum-brain-v2`  
-**Baseline commit:** `84a12d932515c18a4574edcf22710ef11d2ee253`
+**Project development branch:** `feature/quantum-brain-v2`  
+**Latest source-code commit:** `84a12d932515c18a4574edcf22710ef11d2ee253` (E2-C)  
+**Development-branch HEAD at documentation audit start:** `17e30e921cc8dd7d1be081ac00ee33f3a7af044b` (documentation-only commits after E2-C)  
+**Documentation audit branch:** `docs/scientific-documentation-audit-2026-12-17`
 
 PulseViper XAU AI is a research and engineering project for XAUUSD market intelligence. Its history includes market-structure tooling, Quantum Brain V3–V10.2, portable feature and C04/R03 research, E1 statistical/evidence infrastructure, and the current E2 causal multi-timeframe pipeline.
 
 > **Operational boundary:** E2-A/B/C are research and shadow-intelligence components. They are not a validated trading strategy or authorization for model training, signal generation, order execution or live trading. Feature count, software tests, statistical diagnostics and historical results do not prove profitability.
 
 ## Current development state
+
+**Source snapshot verified for this documentation audit:** 2026-12-17. The E2-C source commit remains the latest source-code change in the development lineage; the branch advanced afterward through documentation-only commits. Do not label the E2-C source commit as the current Git branch HEAD.
 
 | Phase | State |
 |---|---|
@@ -79,6 +83,7 @@ Historical handovers and frozen protocols are retained as historical records. Th
 ## Key documentation
 
 - [Current Development Status](05_Documentation/Current_Development_Status.md)
+- [Documentation Audit — 2026-12-17](05_Documentation/Documentation_Audit_2026-12-17.md)
 - [Development Roadmap](05_Documentation/Development_Roadmap.md)
 - [Architecture](05_Documentation/Architecture.md)
 - [Developer Guide](05_Documentation/Developer_Guide.md)
