@@ -1,6 +1,6 @@
 # Multi-Timeframe Intelligence — E2-A / E2-B / E2-C
 
-**Snapshot:** 2026-12-10. E2-A/B/C are committed; E2-D is the next review.
+**Snapshot:** 2026-12-17. E2-C remains the latest source-code milestone (`84a12d9`); the branch later advanced through documentation-only commits. E2-D is still the next source review. E2-A/B/C are committed; E2-D is the next review.
 
 ## Scope
 
