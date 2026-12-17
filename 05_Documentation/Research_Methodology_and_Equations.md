@@ -1,6 +1,6 @@
 # Research Methodology and Equations
 
-**Snapshot:** 2026-12-10. Source-backed equations and limitations for the active E1/E2 research modules.
+**Snapshot:** 2026-12-17. Formula descriptions are checked against the source-code baseline at E2-C and the related E1 research modules. Source-backed equations and limitations for the active E1/E2 research modules.
 
 ## Evidence rules
 
