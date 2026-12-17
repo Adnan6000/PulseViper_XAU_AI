@@ -1,0 +1,311 @@
+# Theory, Indicators & Research Methods — Source Traceability
+
+**Reviewed against:** `feature/quantum-brain-v2` source snapshot, 2026-12-17.  
+**Purpose:** Explain the concepts used by the repository, their mathematics, origin/attribution where supportable, why they are useful, and the boundary between implementation and interpretation.
+
+> **Evidence rule:** A familiar name in trading literature does not make a project implementation academically validated. This catalogue distinguishes (1) established mathematical/statistical methods, (2) published research methods, (3) conventional technical indicators, and (4) project-defined heuristics. “Implemented” means the cited source contains the calculation; it does not mean the feature has predictive value or is approved for live trading.
+
+## 1. Exponential moving average (EMA)
+
+**Category:** Conventional time-series smoothing method.  
+**Project status:** Implemented in trend and momentum feature modules.
+
+Recursive form:
+
+[
+EMA_t=alpha C_t+(1-alpha)EMA_{t-1},qquad
+alpha=rac{2}{N+1}
+]
+
+where (C_t) is the current close and (N) is the span/period. The initial seed depends on the library's initialization behavior; PulseViper uses pandas `ewm(span=N, adjust=False)`.
+
+**Why used:** Smooths price history and creates comparable trend references (e.g., EMA20/50/200), distance and slope features.  
+**Code:** `02_AI/Features/trend_features.py`; additional normalized E2 features are documented in [Research Methodology and Equations](Research_Methodology_and_Equations.md).  
+**Limitations:** Lagging transform; period choice is a design parameter, not a universal market law. EMA ordering alone does not establish trend persistence or an entry signal.
+
+## 2. EMA distance, slope and trend-stack heuristic
+
+**Category:** Project-defined technical feature/heuristic.  
+**Project status:** Implemented in `trend_features.py`.
+
+Raw distance and slope:
+
+[
+Distance_{N,t}=C_t-EMA_{N,t},qquad
+Slope_{N,t}=EMA_{N,t}-EMA_{N,t-1}
+]
+
+The legacy trend direction is +1 when EMA20 > EMA50 > EMA200, -1 for the reverse ordering, and 0 otherwise. Its trend-strength field is:
+
+[
+Strength_t=|EMA20_t-EMA50_t|+|EMA50_t-EMA200_t|
+]
+
+**Why used:** Encodes relative trend alignment and separation as machine-readable features.  
+**Limitations:** The strength value is in price units and is not normalized by volatility. A stacked EMA state is a heuristic classification, not a statistically proven trend regime or a trading instruction.
+
+## 3. Average True Range (ATR) and True Range
+
+**Category:** Volatility/range indicator convention associated with J. Welles Wilder Jr.  
+**Project status:** Multiple implementations exist; their smoothing details differ and must not be conflated.
+
+True Range:
+
+[
+TR_t=max(H_t-L_t, |H_t-C_{t-1}|, |L_t-C_{t-1}|)
+]
+
+A simple rolling ATR is:
+
+[
+ATR^{SMA}_{N,t}=rac{1}{N}sum_{i=0}^{N-1}TR_{t-i}
+]
+
+Wilder's smoothed ATR uses a recursive smoothing update after initialization:
+
+[
+ATR^{Wilder}_t=rac{(N-1)ATR^{Wilder}_{t-1}+TR_t}{N}
+]
+
+**Important implementation distinction:** `02_AI/Features/volatility_features.py` uses a rolling simple mean for ATR14; `02_AI/Core/market_structure.py` also uses a rolling mean (with `min_periods=1`). Do not label those calculations “Wilder-smoothed ATR” without qualification.  
+**Why used:** Scales range/volatility, swing reversals and normalized price movement.  
+**Limitations:** ATR measures magnitude, not direction. Initialization and smoothing change values; comparisons must use the same convention.
+
+## 4. Kaufman-style Efficiency Ratio (ER)
+
+**Category:** Established technical-analysis indicator associated with Perry J. Kaufman's Adaptive Moving Average (KAMA).  
+**Project status:** A Kaufman-style trailing path-efficiency calculation is implemented in `02_AI/Core/market_regime.py`.
+
+[
+ER_t=rac{|C_t-C_{t-N}|}{sum_{i=0}^{N-1}|C_{t-i}-C_{t-i-1}|}
+]
+
+The numerator is net displacement; the denominator is total path length. If the denominator is zero, implementation-specific missing/zero handling applies.
+
+**Why used:** Distinguishes relatively directional movement (ratio nearer 1) from choppy back-and-forth movement (ratio nearer 0).  
+**Limitations:** ER is not a probability of trend continuation. It depends on lookback and price sampling. The project uses it as trailing regime metadata; it should not be attributed to a complete KAMA implementation unless the adaptive smoothing constant and moving-average update are also present.
+
+## 5. RSI (Relative Strength Index)
+
+**Category:** Conventional momentum oscillator introduced by J. Welles Wilder Jr.  
+**Project status:** Implemented in `02_AI/Features/momentum_features.py` using exponentially weighted gains/losses with `alpha=1/N`, `adjust=False`.
+
+For price changes (Delta C_t=C_t-C_{t-1}):
+
+[
+Gain_t=max(Delta C_t,0),qquad Loss_t=max(-Delta C_t,0)
+]
+
+[
+RS_t=rac{AvgGain_t}{AvgLoss_t},qquad
+RSI_t=100-rac{100}{1+RS_t}
+]
+
+The recursive averaging coefficient (1/N) is Wilder-style. Initialization/seed and edge-case handling affect exact parity with textbook/platform RSI.
+
+**Why used:** Encodes recent up-move versus down-move balance.  
+**Limitations:** Overbought/oversold thresholds are not automatic reversal signals; strong trends can keep RSI elevated/depressed. Validate seed behavior against any external platform before comparing values.
+
+## 6. MACD
+
+**Category:** Conventional trend/momentum indicator commonly attributed to Gerald Appel.  
+**Project status:** Implemented in `02_AI/Features/momentum_features.py` with conventional 12/26/9 periods.
+
+[
+MACD_t=EMA_{12,t}-EMA_{26,t}
+]
+[
+Signal_t=EMA_9(MACD_t),qquad Histogram_t=MACD_t-Signal_t
+]
+
+**Why used:** Encodes the relationship between faster and slower smoothed price movement and its signal-line difference.  
+**Limitations:** Lagging and parameter-dependent; crossovers can whipsaw in ranges. It is a feature, not proof of edge.
+
+## 7. Rate of Change (ROC) and momentum
+
+For lag (N):
+
+[
+ROC_{N,t}=rac{C_t-C_{t-N}}{C_{t-N}}	imes100
+]
+
+A raw momentum difference may instead be (M_{N,t}=C_t-C_{t-N}). These are not interchangeable: ROC is relative/percentage-scaled, while raw momentum is in price units.
+
+**Project status:** ROC10 and Momentum10 are implemented in `momentum_features.py`; E2 returns use their own explicitly documented relative-return definitions.  
+**Why used:** Represents direction and magnitude of recent price change.  
+**Limitations:** Sensitive to lookback, price scale (for raw momentum), gaps and stale/missing history.
+
+## 8. Candle geometry and named candle patterns
+
+**Category:** Descriptive price-action conventions; not a single formal scientific theory.  
+**Project status:** Implemented in `02_AI/Features/candle_features.py`.
+
+For open (O), high (H), low (L), close (C):
+
+[
+Body=|C-O|,quad Range=H-L
+]
+[
+UpperWick=H-max(O,C),quad LowerWick=min(O,C)-L
+]
+[
+BodyRatio=rac{Body}{Range},quad
+UpperWickRatio=rac{UpperWick}{Range},quad
+LowerWickRatio=rac{LowerWick}{Range}
+]
+
+Zero-range bars are represented as missing ratios rather than dividing by zero. The source defines doji as body ratio < 0.10, marubozu > 0.90, and pinbar when either wick ratio > 0.60. It also defines bullish/bearish engulfing, inside/outside bars, and range expansion/compression relative to a 20-bar average.
+
+**Why used:** Converts candle shape and relative range into deterministic features.  
+**Limitations:** Thresholds are project choices. Pattern names do not establish order-flow intent, institutional activity or future direction. “Pinbar” and similar labels are operational code definitions here.
+
+## 9. Adaptive causal swing structure
+
+**Category:** Project-defined state machine using volatility-scaled reversals; not a fixed-window pivot algorithm.  
+**Project status:** Implemented in `02_AI/Core/market_structure.py`.
+
+The module computes True Range and a rolling ATR reference. A candidate extreme is maintained until price reverses by a configured ATR multiple. The v6.1 code uses one causal reversal threshold for confirmation; the leg excursion multiple is retained for scale classification (MICRO / INTERNAL / MAJOR), not as a second confirmation gate.
+
+Conceptually:
+
+[
+ReversalThreshold_t=k_{rev}	imes ATR_{reference,t}
+]
+
+[
+ExcursionATR=rac{|P_{extreme}-P_{prior swing}|}{ATR_{reference}}
+]
+
+The implementation uses the greater of candidate ATR and current ATR as its ATR reference to avoid a sharp ATR collapse on the confirmation bar making reversal artificially easy. Exact event placement is on the confirmation row; the actual extreme's origin index/time/price is stored separately.
+
+**Why used:** Avoids look-ahead confirmation from centered pivots and adapts swing confirmation to recent volatility.  
+**Limitations:** Thresholds such as 0.55 ATR, 1.50 ATR and 2.50 ATR are engineering parameters, not universal constants. Confirmation delay is inherent; downstream code must respect confirmation time, not retroactively treat the origin extreme as known at that time.
+
+## 10. Equal-high / equal-low liquidity heuristic
+
+**Category:** Market-structure convention used in price-action/SMC/ICT communities; not a universal exchange-level liquidity measurement.  
+**Project status:** Equal-high/low clustering is implemented in `02_AI/Core/liquidity_engine.py`.
+
+The engine compares candidate highs/lows within a configured tolerance and maintains state. Equal highs are labelled buy-side liquidity and equal lows sell-side liquidity according to the project's convention.
+
+A tolerance may be expressed as a price distance or normalized by volatility, depending on the exact caller/configuration. The code's exact configured tolerance is authoritative.
+
+**Why used:** Creates repeatable candidate reference zones for later research.  
+**Limitations:** A chart-level equal high/low does not reveal the actual resting order book, stop locations or institutional intent. “Liquidity sweep” must be documented as an operational price-event definition wherever implemented; it must not be inferred merely from touching an equal-high/low zone.
+
+## 11. Pearson correlation and Spearman rank correlation (Information Coefficient)
+
+**Category:** Standard statistical association measures.  
+**Project status:** Implemented in `02_AI/MarketIntelligence/information_coefficient.py`.
+
+Pearson correlation:
+
+[
+r_{xy}=rac{sum_i(x_i-ar{x})(y_i-ar{y})}
+{sqrt{sum_i(x_i-ar{x})^2sum_i(y_i-ar{y})^2}}
+]
+
+Spearman's rank correlation is Pearson correlation applied to ranked observations; the project uses average ranks for ties.
+
+**Why used:** Measures linear association (Pearson) and monotonic rank association (Spearman) between feature values and outcomes.  
+**Limitations:** Association is not causation, not necessarily predictive out of sample, and not by itself a significance test. Serial dependence, overlapping horizons, selection and multiple testing can distort inference.
+
+## 12. Sharpe ratio and return moments
+
+**Category:** Portfolio-performance statistic; the classic Sharpe ratio is associated with William F. Sharpe's 1966 work on mutual fund performance.  
+**Project status:** Implemented in `02_AI/MarketIntelligence/sharpe_research_statistics.py`.
+
+[
+SR=rac{ar r}{s_r}
+]
+
+The source uses sample standard deviation ((ddof=1)) and does not automatically annualize. It calculates empirical skewness and raw kurtosis for the PSR calculation.
+
+**Why used:** Summarizes mean return relative to return variability on the supplied period basis.  
+**Limitations:** Sensitive to sampling frequency, serial correlation, fat tails, nonstationarity, costs and strategy selection. Never compare annualized and non-annualized Sharpe values as if they were the same unit.
+
+## 13. Probabilistic Sharpe Ratio (PSR) and Deflated Sharpe Ratio (DSR)
+
+**Category:** Published statistical framework.  
+**Research attribution:** Bailey and López de Prado, “The Deflated Sharpe Ratio: Correcting for Selection Bias, Backtest Overfitting and Non-Normality” (2014).  
+**Project status:** Implemented in `sharpe_research_statistics.py`.
+
+The source's PSR form is:
+
+[
+PSR=Phileft(
+rac{(SR-SR^*)sqrt{T-1}}
+{sqrt{1-gamma_3 SR+rac{kappa-1}{4}SR^2}}
+ight)
+]
+
+where (SR^*) is the benchmark Sharpe, (T) sample count, (gamma_3) skewness, and (kappa) raw kurtosis. DSR evaluates PSR against an expected-maximum Sharpe benchmark reflecting the effective number of trials and dispersion of trial Sharpes. The implementation has special handling for one and two trials and uses the cited approximation for larger trial counts.
+
+**Why used:** Addresses uncertainty, non-normal return moments and selection bias from trying multiple strategies.  
+**Limitations:** Depends on defensible trial-universe accounting, consistent return units and assumptions behind the asymptotic approximation. It cannot repair bad data, hidden trials or invalid sampling, and is not a profitability guarantee.
+
+## 14. Combinatorially Symmetric Cross-Validation (CSCV) and Probability of Backtest Overfitting (PBO)
+
+**Category:** Published backtest-overfitting diagnostic.  
+**Research attribution:** Bailey, Borwein, López de Prado and Zhu, “The Probability of Backtest Overfitting” (2017).  
+**Project status:** Implemented in `02_AI/MarketIntelligence/overfitting_research.py`, alongside a separate purged chronological split planner.
+
+CSCV partitions the common return history into an even number of blocks, evaluates combinations of half the blocks in-sample and the complementary half out-of-sample, selects the in-sample winner, then ranks that selected candidate out of sample. The source computes a rank logit and reports the fraction of splits where the selected candidate's relative OOS rank is at or below the midpoint (logit <= 0) as PBO.
+
+For candidate rank (r) among (N) candidates, the implementation uses:
+
+[
+omega=rac{r}{N+1},qquad
+logit=lnleft(rac{omega}{1-omega}ight)
+]
+
+[
+PBO=rac{#{splits:logitle0}}{#splits}
+]
+
+**Why used:** Estimates how often an in-sample-selected winner ranks poorly on complementary data under the declared candidate universe.  
+**Limitations:** It is not a replacement for chronological walk-forward evaluation, untouched holdouts or prospective validation. Results depend on the complete candidate universe, common aligned periods, metric choice and data assumptions. The source also provides a distinct purged validation planner; do not describe that planner as the same operation as CSCV.
+
+## 15. Purging, embargo and causal validation intervals
+
+**Category:** Published financial-ML validation concepts, commonly discussed in López de Prado's *Advances in Financial Machine Learning* (2018); project-specific planner behavior must be described from source.  
+**Project status:** Planning infrastructure is implemented in `overfitting_research.py`.
+
+Each sample carries an information-start timestamp, prediction-available timestamp, label-end timestamp and outcome-available timestamp. The planner removes training samples whose information/outcome intervals overlap the protected test interval, can apply pre-test gap and post-test embargo, and supports `FORWARD_ONLY` and `PURGED_BLOCK` modes.
+
+**Why used:** Prevents overlapping information and labels from contaminating validation splits.  
+**Limitations:** Correct interval definitions are essential. A split planner returning IDs does not itself prove data isolation unless the downstream loader enforces those IDs. The source describes `PURGED_BLOCK` as an offline diagnostic, not a live-causal walk-forward policy.
+
+## 16. Causal multi-timeframe alignment and availability
+
+**Category:** Time-series data engineering and information-set discipline; project contract rather than a single researcher's proprietary theory.  
+**Project status:** Implemented in E2-A/E2-B/E2-C source modules.
+
+A higher-timeframe candle may only be used after it is complete and available to the decision process. The relevant timestamp is not merely the candle's open time: the decision timestamp and data-availability timestamp must be respected. E2 aligns M1/M5/M15/H1/H4 completed-bar histories and builds base/fusion features from the allowed information set.
+
+**Why used:** Prevents future-bar leakage when lower and higher timeframes are joined.  
+**Limitations:** Correctness depends on timestamp basis, broker server-time normalization, session gaps, bar completion, stale/missing data and downstream consumers respecting readiness/availability metadata.
+
+## 17. Attribution and terminology rules
+
+Use the following attribution discipline:
+
+- Attribute Wilder-style RSI and ATR concepts to J. Welles Wilder Jr., but document the exact project smoothing and initialization rather than claiming platform parity.
+- Attribute MACD convention to Gerald Appel, while keeping project periods explicit.
+- Attribute the Kaufman-style Efficiency Ratio to Perry J. Kaufman's KAMA literature, but do not claim the repository implements full KAMA unless it does.
+- Attribute PSR/DSR to Bailey and López de Prado (2014), and CSCV/PBO to Bailey, Borwein, López de Prado and Zhu (2017).
+- Attribute Sharpe's original performance-ratio work to William F. Sharpe (1966).
+- Treat equal highs/lows, liquidity pools, sweep labels, candle patterns and EMA-stack classifications as operational conventions/heuristics unless a specific peer-reviewed definition is being implemented and cited.
+- Do not describe any heuristic as “institutional order flow” unless the system actually observes order-book/transaction data capable of supporting that claim.
+
+## 18. Implementation status is not trading authorization
+
+The presence of a calculation in source code establishes only that a calculation exists. It does not establish:
+- a profitable or statistically significant edge;
+- broker-independent execution;
+- live data parity;
+- permission to train or evaluate on protected partitions;
+- order-routing or live-execution capability;
+- risk controls being enforced at runtime.
+
+For current phase, evidence and authorization status, use [Current Development Status](Current_Development_Status.md), [Research Evidence Index](Research_Evidence_Index.md), and [Testing Guide](Testing_Guide.md). For equations already specific to E2 and E1 research engines, use [Research Methodology and Equations](Research_Methodology_and_Equations.md).
