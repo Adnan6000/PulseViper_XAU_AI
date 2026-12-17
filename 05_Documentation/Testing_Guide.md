@@ -1715,3 +1715,7 @@ Gate 15A establishes the observation infrastructure required for future forward 
 - `04_Testing/production_portability/run_xauusd_gate_15d_c_b2bc_anchor_required_maturation_ledger_v2_evidence.json`:
   Offline evidence generator verifying zero genuine outcomes or anchors appended during baseline freeze.
 <!-- GATE-15D-C-ANCHOR-MATURATION-TESTING:END -->
+
+## Testing broker-cost and risk assumptions
+
+When testing any future broker-cost or position-sizing implementation, use the exact symbol contract specification and account currency; cover spread, commission convention, slippage, swap, volume step, tick size/value, conversion and gap scenarios. Educational formulas in [Trading Foundations, Broker Mechanics and Risk](Trading_Foundations_Broker_Mechanics_and_Risk.md) are not permission to modify protected execution/risk code. Research formula assumptions are indexed in [Theory and Research Reference](Theory_and_Research_Reference.md).
