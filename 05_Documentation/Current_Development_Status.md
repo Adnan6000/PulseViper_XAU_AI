@@ -12,7 +12,7 @@ The source-code baseline remains E2-C at `84a12d932515c18a4574edcf22710ef11d2ee2
 
 ## Historical snapshot
 
-The original October 31, 2026 status document is preserved verbatim at [`docs/archive/Current_Development_Status_2026-10-31_historical.md`](../docs/archive/Current_Development_Status_2026-10-31_historical.md). Its contents are historical and do not supersede this December 10 status.
+The original October 31, 2026 status document is preserved verbatim at [`docs/archive/Current_Development_Status_2026-10-31_historical.md`](../docs/archive/Current_Development_Status_2026-10-31_historical.md). Its contents are historical and do not supersede this December 17 status.
 
 ## 1. Operational boundary
 
