@@ -235,7 +235,7 @@ The source's PSR form is:
 \[
 PSR=\Phi\left(
 rac{(SR-SR^*)\sqrt{T-1}}
-{\sqrt{1-\gamma_3 SR+rac{\\kappa-1}{4}SR^2}}
+{\sqrt{1-\gamma_3 SR+rac{\kappa-1}{4}SR^2}}
 ight)
 \]
 
