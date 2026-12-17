@@ -57,7 +57,7 @@ See [Research Methodology and Equations](05_Documentation/Research_Methodology_a
 
 ## Historical documentation archive
 
-The full pre-refresh README and October 31, 2026 status snapshot are preserved verbatim in [`docs/archive/`](docs/archive/README_2026-10-31_historical.md) and [`Current_Development_Status_2026-10-31_historical.md`](docs/archive/Current_Development_Status_2026-10-31_historical.md). These files are historical records, not current status authorities.
+The pre-refresh README and October 31, 2026 status snapshot are preserved as historical records in [`docs/archive/`](docs/archive/README_2026-10-31_historical.md) and [`Current_Development_Status_2026-10-31_historical.md`](docs/archive/Current_Development_Status_2026-10-31_historical.md). Archive-relative navigation links were corrected; the dated historical claims remain unchanged. These files are historical records, not current status authorities.
 
 ## Development lineage
 
