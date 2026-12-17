@@ -2210,3 +2210,7 @@ execution_authorized = false
 performance_evaluated = false
 pnl_evaluated = false
 ```
+
+## Related theory and trading references
+
+Use [Theory and Research Reference](Theory_and_Research_Reference.md) for source-mapped indicator/research formulas and [Trading Foundations, Broker Mechanics and Risk](Trading_Foundations_Broker_Mechanics_and_Risk.md) for broker/cost/risk concepts. These references explain concepts; they do not imply that every described component is implemented or authorized in the runtime.
