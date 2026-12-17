@@ -202,7 +202,7 @@ Pearson correlation:
 
 \[
 r_{xy}=rac{sum_i(x_i-ar{x})(y_i-ar{y})}
-{\sqrt{\sum_i(x_i-ar{x})^2sum_i(y_i-ar{y})^2}}
+{\sqrt{\sum_i(x_i-ar{x})^2\sum_i(y_i-ar{y})^2}}
 \]
 
 Spearman's rank correlation is Pearson correlation applied to ranked observations; the project uses average ranks for ties.
@@ -235,7 +235,7 @@ The source's PSR form is:
 \[
 PSR=\Phi\left(
 rac{(SR-SR^*)\sqrt{T-1}}
-{\sqrt{1-\gamma_3 SR+rac{\kappa-1}{4}SR^2}}
+{\sqrt{1-\gamma_3 SR+rac{\\kappa-1}{4}SR^2}}
 ight)
 \]
 
