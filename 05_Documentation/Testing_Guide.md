@@ -1,5 +1,7 @@
 # PulseViper XAU AI — Testing & Scientific Validation Guide
 
+> **Verification boundary — 2026-12-17:** This documentation audit inspected source and test definitions but did not execute pytest, Pyright, MT5, protected holdout workflows, forward capture, or model evaluation. Test-file existence is not a test-pass claim. The latest source milestone remains E2-C; E2-D review is pending. See [Current Development Status](Current_Development_Status.md) and [Documentation Audit](Documentation_Audit_2026-12-17.md).
+
 > **Current E2 testing overlay — 2026-12-10:** E2 shadow tests are `test_multi_timeframe_alignment.py`, `test_multi_timeframe_features.py`, and `test_multi_timeframe_fusion.py` under `04_Testing/ai/shadow/`. E1-F tests cover policy binding, statistical evidence contracts, ledger recomputation and research acceptance. Their presence in Git is not proof they have run in the current environment. Do not access protected VALIDATION/TEST data or run forward-observation workflows unless the exact frozen protocol authorizes that operation. See [Current Development Status](Current_Development_Status.md).
 
 
