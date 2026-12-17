@@ -1982,3 +1982,7 @@ The following modules are present in `02_AI/MarketIntelligence/` on `feature/qua
 - Do not treat estimated tick-volume buy/sell pressure as exchange-confirmed aggressive order flow.
 - Keep shadow prediction separate from risk permission and broker execution.
 - Add or change feature semantics only with an explicit feature-contract/version decision and parity tests.
+
+## Theory and broker-mechanics references
+
+For formulas and the source-level rationale behind indicators/research methods, see [Theory and Research Reference](Theory_and_Research_Reference.md). For general broker execution, costs, contract specifications and risk mathematics, see [Trading Foundations, Broker Mechanics and Risk](Trading_Foundations_Broker_Mechanics_and_Risk.md). Use source and tests—not these educational references alone—to decide whether a module implements a behavior.
