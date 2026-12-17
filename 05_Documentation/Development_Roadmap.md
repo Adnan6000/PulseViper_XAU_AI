@@ -1,6 +1,6 @@
 # PulseViper XAU AI — Development Roadmap
 
-> **Current roadmap authority — 2026-12-10:** The active milestone is E2-D, a read-only review of feature quality, redundancy, causality, missing-data propagation, warmup/session continuity, broker provenance and offline/runtime parity. E2-A/B/C are committed at `07d8936`, `3bce4bf` and `84a12d9`. E2-E (immutable feature contract) is gated on E2-D findings. The older roadmap below is retained as historical planning context for V3–V10.2 and portable 331/C04/R03 work; its October 31, 2026 priority snapshot is not the current E2 status.
+> **Current roadmap authority — 2026-12-17:** The active milestone is E2-D, a read-only review of feature quality, redundancy, causality, missing-data propagation, warmup/session continuity, broker provenance and offline/runtime parity. E2-A/B/C source commits are `07d8936`, `3bce4bf` and `84a12d9`. The development branch later advanced to `17e30e9` through documentation-only commits; E2-C is not the Git branch HEAD. E2-E (immutable feature contract) is gated on E2-D findings. The older roadmap below is retained as historical planning context for V3–V10.2 and portable 331/C04/R03 work; its October 31, 2026 priority snapshot is not the current E2 status.
 
 
 ## 1. Purpose
@@ -21,7 +21,7 @@ This roadmap should be updated whenever a major engineering or research gate is 
 
 ---
 
-# Historical Development Update — 2026-10-31 (Superseded by the 2026-12-10 E2 Status)
+# Historical Development Update — 2026-10-31 (Superseded by the 2026-12-17 E2 Status)
 
 The older R03-only position below records a distinct historical/protocol lane. The active feature branch now also contains Quantum Brain V3–V10.2 work. For the complete status and evidence qualifications, see [Current_Development_Status.md](Current_Development_Status.md).
 
@@ -42,7 +42,7 @@ Reported progression from the supplied development handover:
 
 These are handover-reported figures, not independently recomputed from the untracked local run artifacts. They must not be represented as profitability evidence.
 
-## Current priority order
+## Historical priority order as reported 2026-10-31 (superseded)
 
 1. Verify V10.2 syntax, Pyright and focused tests.
 2. Prove continuous Fast Live Bridge freshness, latency and file-publication stability.
