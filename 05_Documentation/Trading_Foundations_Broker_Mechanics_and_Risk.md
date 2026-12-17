@@ -190,6 +190,22 @@ This is a price-distance ratio. It is not a win-probability estimate and does no
 
 Where (p_w) is win probability, (overline W) average win and (overline L) average loss, all measured in the same unit (for example, R-multiples) and after costs for net expectancy. A positive historical estimate can be noisy and may not persist.
 
+### Break-even win rate
+
+If average net win is \(W\) and average net loss magnitude is \(L\), both measured after costs:
+
+\[
+p_{BE}=\frac{L}{W+L}
+\]
+
+If reward/risk is \(R=W/L\), the simplified no-cost form is:
+
+\[
+p_{BE}=\frac{1}{1+R}
+\]
+
+This is a mathematical break-even point, not a target win rate. Realized results must include commission, spread, slippage, swap and any other applicable charges.
+
 ### Drawdown
 
 \[
