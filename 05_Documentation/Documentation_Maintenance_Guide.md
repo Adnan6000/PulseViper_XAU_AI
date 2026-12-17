@@ -1,5 +1,7 @@
 # PulseViper XAU AI — Documentation Maintenance Guide
 
+> **Audit standard — 2026-12-17:** The current source authority, research lineage, broker-cost implementation boundary, theory traceability and immutable historical records are summarized in [Documentation Audit](Documentation_Audit_2026-12-17.md). Keep historical handovers, frozen protocols, manifests and evidence immutable; update maintained status documents and cross-links instead.
+
 > **Current authority update — 2026-12-10:** For active E2 work, use `Current_Development_Status.md`, `Multi_Timeframe_Intelligence.md`, `Research_Methodology_and_Equations.md`, and `docs/QUANTUM_BRAIN_CURRENT_HANDOVER.md`. Preserve the separate 331-feature/C04/R03 scientific authority and all frozen manifests, protocols, evidence, ledgers and verdicts. Never merge the 140/220 E2 representation into the 331-feature contract. E2 counts are provisional engineering definitions, not predictive validation. Historical handovers are append-only context; do not rewrite them to imply later phases were complete when they were authored.
 
 
