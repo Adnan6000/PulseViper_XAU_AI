@@ -14,7 +14,7 @@ Recursive form:
 
 \[
 EMA_t=\alpha C_t+(1-\alpha)EMA_{t-1},qquad
-alpha=rac{2}{N+1}
+\alpha=\frac{2}{N+1}
 \]
 
 where (C_t) is the current close and (N) is the span/period. The initial seed depends on the library's initialization behavior; PulseViper uses pandas `ewm(span=N, adjust=False)`.
@@ -77,7 +77,7 @@ ATR^{Wilder}_t=rac{(N-1)ATR^{Wilder}_{t-1}+TR_t}{N}
 **Project status:** A Kaufman-style trailing path-efficiency calculation is implemented in `02_AI/Core/market_regime.py`.
 
 \[
-ER_t=rac{|C_t-C_{t-N}|}{sum_{i=0}^{N-1}|C_{t-i}-C_{t-i-1}|}
+ER_t=\frac{|C_t-C_{t-N}|}{\sum_{i=0}^{N-1}|C_{t-i}-C_{t-i-1}|}
 \]
 
 The numerator is net displacement; the denominator is total path length. If the denominator is zero, implementation-specific missing/zero handling applies.
@@ -150,7 +150,7 @@ UpperWick=H-\max(O,C),\quad LowerWick=\min(O,C)-L
 \]
 \[
 BodyRatio=rac{Body}{Range},\quad
-UpperWickRatio=rac{UpperWick}{Range},quad
+UpperWickRatio=\frac{UpperWick}{Range},\quad
 LowerWickRatio=rac{LowerWick}{Range}
 \]
 
@@ -201,8 +201,8 @@ A tolerance may be expressed as a price distance or normalized by volatility, de
 Pearson correlation:
 
 \[
-r_{xy}=rac{sum_i(x_i-ar{x})(y_i-ar{y})}
-{\sqrt{\sum_i(x_i-ar{x})^2\sum_i(y_i-ar{y})^2}}
+r_{xy}=\frac{\sum_i(x_i-\bar{x})(y_i-\bar{y})}
+{\sqrt{\sum_i(x_i-\bar{x})^2\sum_i(y_i-\bar{y})^2}}
 \]
 
 Spearman's rank correlation is Pearson correlation applied to ranked observations; the project uses average ranks for ties.
@@ -255,12 +255,12 @@ CSCV partitions the common return history into an even number of blocks, evaluat
 For candidate rank (r) among (N) candidates, the implementation uses:
 
 \[
-omega=rac{r}{N+1},qquad
-logit=\ln\left(rac{omega}{1-\omega}ight)
+\omega=\frac{r}{N+1},\qquad
+logit=\ln\left(\frac{\omega}{1-\omega}\right)
 \]
 
 \[
-PBO=rac{#{splits:logitle0}}{#splits}
+PBO=\frac{\#\{splits:logit\le0\}}{\#splits}
 \]
 
 **Why used:** Estimates how often an in-sample-selected winner ranks poorly on complementary data under the declared candidate universe.  
