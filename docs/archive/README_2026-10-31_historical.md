@@ -1,5 +1,7 @@
 # PulseViper XAU AI
 
+> **Historical archive — 2026-10-31:** This file preserves the earlier README snapshot. Relative links to current documentation have been adjusted for this archive location only; the historical status and research claims below remain dated and must not be treated as current authority.
+
 An AI-assisted XAUUSD trading system being developed for controlled real-money live trading, using research-first validation, broker calibration, risk management, and documented evidence gates.
 
 > **Disclaimer:** This project is for educational, research, and automation purposes only. It does not provide financial advice and does not guarantee trading outcomes.
@@ -38,7 +40,7 @@ The supplied development handover reports that V10.1's fast feature bridge passe
 
 V10.2 has been drafted with BUY/SELL/WAIT shadow predictions, separate feature and prediction timestamps, post-prediction observed entry quotes, 60-second outcome settlement, JSONL lifecycle records and pending-record recovery. **It has not yet been verified with Pyright or end-to-end runtime output.**
 
-The V3–V9 reported experiments include candidate learning, walk-forward validation, spread-aware session validation, confidence/WAIT analysis, cost-sensitive decisions, diagnostics and historical reversal audit. Their reported metrics are limited exploratory evidence and are not proof of profitability. See [Current Development Status](05_Documentation/Current_Development_Status.md), [Research Evidence Index](05_Documentation/Research_Evidence_Index.md), and [Development Roadmap](05_Documentation/Development_Roadmap.md).
+The V3–V9 reported experiments include candidate learning, walk-forward validation, spread-aware session validation, confidence/WAIT analysis, cost-sensitive decisions, diagnostics and historical reversal audit. Their reported metrics are limited exploratory evidence and are not proof of profitability. See [Current Development Status](../../05_Documentation/Current_Development_Status.md), [Research Evidence Index](../../05_Documentation/Research_Evidence_Index.md), and [Development Roadmap](../../05_Documentation/Development_Roadmap.md).
 
 The earlier C04/R03 portable 331-feature research and prospective-validation lineage remains preserved as a separate historical/protocol lane. Its frozen contracts and evidence must not be overwritten or conflated with the V10.2 shadow logger.
 
