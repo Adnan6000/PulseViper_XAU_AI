@@ -9,7 +9,7 @@
 
 The branch HEAD advanced beyond the E2-C source commit through documentation-only commits; E2-C remains the latest application-source milestone. This handover does not claim that E2-D, model training, forward testing, execution or live deployment has occurred.
 
-E1-F.3-A/B.1/B.2/C and E2-A/B/C are committed. E2-C is the current HEAD. The next milestone is E2-D, a read-only review of MTF feature quality, redundancy, causal availability, missing-data propagation, warmup/session continuity, broker provenance and runtime parity.
+E1-F.3-A/B.1/B.2/C and E2-A/B/C are committed. E2-C is the latest application-source milestone; the development branch HEAD later advanced through documentation-only commits. The next milestone is E2-D, a read-only review of MTF feature quality, redundancy, causal availability, missing-data propagation, warmup/session continuity, broker provenance and runtime parity.
 
 No test execution, training, protected-data access, live execution or profitability result is claimed by this handover.
 
