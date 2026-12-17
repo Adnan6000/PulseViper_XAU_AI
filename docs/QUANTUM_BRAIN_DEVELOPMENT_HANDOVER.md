@@ -1,5 +1,7 @@
 # PulseViper XAU AI — Quantum Brain Development Handover
 
+> **Historical handover — generated 2026-12-08:** This is an immutable point-in-time record of the earlier Quantum Brain Phase D / Volume Memory state. It is not the current project status or current development instructions. Use [Current Development Status](../05_Documentation/Current_Development_Status.md) and [Current Developer Handover](QUANTUM_BRAIN_CURRENT_HANDOVER.md) for the later E1/E2 source snapshot. Do not apply its old phase labels, sample targets, environment paths or next tasks to the current branch without a fresh source audit.
+
 **Generated:** `2026-12-08T21:13:00+05:00` (`2026-12-08T16:13:00Z`)  
 **Project Owner:** Muhammad Adan  
 **Repository:** `Adnan6000/PulseViper_XAU_AI`
