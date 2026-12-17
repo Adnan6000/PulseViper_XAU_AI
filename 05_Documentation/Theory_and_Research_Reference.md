@@ -90,7 +90,7 @@ The numerator is net displacement; the denominator is total path length. If the 
 **Category:** Conventional momentum oscillator introduced by J. Welles Wilder Jr.  
 **Project status:** Implemented in `02_AI/Features/momentum_features.py` using exponentially weighted gains/losses with `alpha=1/N`, `adjust=False`.
 
-For price changes (Delta C_t=C_t-C_{t-1}):
+For price changes (\Delta C_t=C_t-C_{t-1}):
 
 \[
 Gain_t=\max(Delta C_t,0),qquad Loss_t=\max(-Delta C_t,0)
@@ -149,7 +149,7 @@ Body=|C-O|,\quad Range=H-L
 UpperWick=H-\max(O,C),\quad LowerWick=\min(O,C)-L
 \]
 \[
-BodyRatio=rac{Body}{Range},quad
+BodyRatio=rac{Body}{Range},\quad
 UpperWickRatio=rac{UpperWick}{Range},quad
 LowerWickRatio=rac{LowerWick}{Range}
 \]
@@ -202,7 +202,7 @@ Pearson correlation:
 
 \[
 r_{xy}=rac{sum_i(x_i-ar{x})(y_i-ar{y})}
-{sqrt{sum_i(x_i-ar{x})^2sum_i(y_i-ar{y})^2}}
+{\sqrt{\sum_i(x_i-ar{x})^2sum_i(y_i-ar{y})^2}}
 \]
 
 Spearman's rank correlation is Pearson correlation applied to ranked observations; the project uses average ranks for ties.
@@ -235,7 +235,7 @@ The source's PSR form is:
 \[
 PSR=\Phi\left(
 rac{(SR-SR^*)\sqrt{T-1}}
-{sqrt{1-gamma_3 SR+rac{kappa-1}{4}SR^2}}
+{\sqrt{1-\gamma_3 SR+rac{\kappa-1}{4}SR^2}}
 ight)
 \]
 
@@ -256,7 +256,7 @@ For candidate rank (r) among (N) candidates, the implementation uses:
 
 \[
 omega=rac{r}{N+1},qquad
-logit=\ln\left(rac{omega}{1-omega}ight)
+logit=\ln\left(rac{omega}{1-\omega}ight)
 \]
 
 \[
