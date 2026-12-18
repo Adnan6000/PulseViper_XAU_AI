@@ -4,6 +4,7 @@
 
 . Formula descriptions are checked against the source-code baseline at E2-C and the related E1 research modules. Source-backed equations and limitations for the active E1/E2 research modules.
 
+
 ## Table of contents
 
 - [Notation and variable definitions](#notation-and-variable-definitions)

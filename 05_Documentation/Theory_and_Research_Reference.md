@@ -8,6 +8,7 @@
 
 > **Evidence rule:** A familiar name in trading literature does not make a project implementation academically validated. This catalogue distinguishes (1) established mathematical/statistical methods, (2) published research methods, (3) conventional technical indicators, and (4) project-defined heuristics. “Implemented” means the cited source contains the calculation; it does not mean the feature has predictive value or is approved for live trading.
 
+
 ## Table of contents
 
 - [Notation and variable conventions](#notation-and-variable-conventions)
@@ -40,6 +41,7 @@
 - [27. Attribution and terminology rules](#27-attribution-and-terminology-rules)
 - [28. Implementation status is not trading authorization](#28-implementation-status-is-not-trading-authorization)
 - [29. Selected references and attribution](#29-selected-references-and-attribution)
+  - [Attribution boundaries](#attribution-boundaries)
 
 ## Notation and variable conventions
 

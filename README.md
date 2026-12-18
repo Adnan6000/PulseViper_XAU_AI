@@ -1,6 +1,6 @@
 # PulseViper XAU AI
 
-**Documentation snapshot:** 2026-12-17  
+**Documentation snapshot:** 2026-12-18  
 **Repository:** [Adnan6000/PulseViper_XAU_AI](https://github.com/Adnan6000/PulseViper_XAU_AI)  
 **Project development branch:** `feature/quantum-brain-v2`  
 **Latest source-code commit:** `84a12d932515c18a4574edcf22710ef11d2ee253` (E2-C)  
@@ -9,7 +9,9 @@
 **Source-aligned documentation snapshot:** `docs/scientific-documentation-audit-2026-12-17`  
 **Main source-code baseline:** older than the active development source; this documentation sync does not merge application commits.
 
-PulseViper XAU AI is a research and engineering project for XAUUSD market intelligence. Its history includes market-structure tooling, Quantum Brain V3–V10.2, portable feature and C04/R03 research, E1 statistical/evidence infrastructure, and the current E2 causal multi-timeframe pipeline.
+PulseViper XAU AI is a research and engineering project for XAUUSD market intelligence.
+
+> **Start here:** Open the [complete Documentation Index](05_Documentation/INDEX.md) for the clickable table of contents, equation lookup, variable definitions, glossary, architecture, development status, broker mechanics, risk mathematics and testing references. Its history includes market-structure tooling, Quantum Brain V3–V10.2, portable feature and C04/R03 research, E1 statistical/evidence infrastructure, and the current E2 causal multi-timeframe pipeline.
 
 > **Operational boundary:** E2-A/B/C are research and shadow-intelligence components. They are not a validated trading strategy or authorization for model training, signal generation, order execution or live trading. Feature count, software tests, statistical diagnostics and historical results do not prove profitability.
 
@@ -100,6 +102,7 @@ Historical handovers and frozen protocols are retained as historical records. Th
 
 ## Key documentation
 
+- [Documentation Index — full contents, equations and glossary](05_Documentation/INDEX.md)
 - [Current Development Status](05_Documentation/Current_Development_Status.md)
 - [Documentation Audit — 2026-12-17](05_Documentation/Documentation_Audit_2026-12-17.md)
 - [Development Roadmap](05_Documentation/Development_Roadmap.md)

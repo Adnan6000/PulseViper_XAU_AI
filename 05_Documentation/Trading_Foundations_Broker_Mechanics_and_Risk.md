@@ -6,18 +6,35 @@
 
 > **Important boundary:** This document explains market mechanics; it is not a broker endorsement, a trading signal, legal advice or a promise of profitability. PulseViper's research components must not be assumed to implement every formula described here. Implementation status is explicitly separated from educational coverage.
 
+
 ## Table of contents
 
 - [1. What a broker does](#1-what-a-broker-does)
 - [2. Broker execution models](#2-broker-execution-models)
 - [3. Broker due diligence and safety checks](#3-broker-due-diligence-and-safety-checks)
 - [4. Bid, ask, spread, points, pips and ticks](#4-bid-ask-spread-points-pips-and-ticks)
+  - [Spread conversion](#spread-conversion)
+  - [Spread cost](#spread-cost)
 - [5. Commission, swap, slippage and total trading cost](#5-commission-swap-slippage-and-total-trading-cost)
+  - [Commission example](#commission-example)
 - [6. Position sizing and risk formulas](#6-position-sizing-and-risk-formulas)
+  - [Risk budget](#risk-budget)
+  - [General contract-based position size](#general-contract-based-position-size)
+  - [Pip-value method](#pip-value-method)
+  - [Stop-loss distance and monetary risk](#stop-loss-distance-and-monetary-risk)
+  - [Risk/reward ratio](#riskreward-ratio)
+  - [Expectancy](#expectancy)
+  - [Break-even win rate](#break-even-win-rate)
+  - [Drawdown](#drawdown)
+  - [Leverage and margin](#leverage-and-margin)
 - [7. Risk-management controls](#7-risk-management-controls)
 - [8. Choosing a broker for scalping, intraday and swing trading](#8-choosing-a-broker-for-scalping-intraday-and-swing-trading)
+  - [Broker comparison worksheet](#broker-comparison-worksheet)
 - [9. Broker-aware backtesting and execution research](#9-broker-aware-backtesting-and-execution-research)
 - [10. What this means for PulseViper](#10-what-this-means-for-pulseviper)
+  - [10.1 Legacy RiskEngine](#101-legacy-riskengine)
+  - [10.2 Broker metadata and execution-cost research](#102-broker-metadata-and-execution-cost-research)
+  - [10.3 Evidence and tests](#103-evidence-and-tests)
 - [11. Glossary](#11-glossary)
 - [12. Reference sources for further study](#12-reference-sources-for-further-study)
 
