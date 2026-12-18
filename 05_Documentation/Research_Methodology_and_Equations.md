@@ -1,6 +1,6 @@
 # Research Methodology and Equations
 
-**Snapshot:** 2026-12-18. Formula blocks use GitHub-compatible display math (`$...$`); inline symbols use `$...# Research Methodology and Equations
+**Snapshot:** 2026-12-18. Formula blocks use GitHub-compatible display math delimiters (`$$` on separate lines); inline symbols use single-dollar delimiters. Source-backed equations and limitations for the active E1/E2 research modules.
 
 . Formula descriptions are checked against the source-code baseline at E2-C and the related E1 research modules. Source-backed equations and limitations for the active E1/E2 research modules.
 

@@ -1,7 +1,7 @@
 # Theory, Indicators & Research Methods — Source Traceability
 
 **Reviewed against:** `feature/quantum-brain-v2` source snapshot, 2026-12-17.  
-**Formula rendering:** GitHub-compatible display math (`$...$`) and inline math (`$...# Theory, Indicators & Research Methods — Source Traceability
+**Formula rendering:** GitHub-compatible display math uses `$$` on separate lines; inline math uses `$...$`.
 
 ).  
 **Purpose:** Explain the concepts used by the repository, their mathematics, origin/attribution where supportable, why they are useful, and the boundary between implementation and interpretation.

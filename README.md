@@ -11,7 +11,9 @@
 
 PulseViper XAU AI is a research and engineering project for XAUUSD market intelligence.
 
-> **Start here:** Open the [complete Documentation Index](05_Documentation/INDEX.md) for the clickable table of contents, equation lookup, variable definitions, glossary, architecture, development status, broker mechanics, risk mathematics and testing references. Its history includes market-structure tooling, Quantum Brain V3–V10.2, portable feature and C04/R03 research, E1 statistical/evidence infrastructure, and the current E2 causal multi-timeframe pipeline.
+> **Start here:** Open the [complete Documentation Index](05_Documentation/INDEX.md) for the clickable table of contents, equation lookup, variable definitions, glossary, architecture, development status, broker mechanics, risk mathematics and testing references.
+
+The repository history includes market-structure tooling, Quantum Brain V3–V10.2, portable feature and C04/R03 research, E1 statistical/evidence infrastructure, and the current E2 causal multi-timeframe pipeline.
 
 > **Operational boundary:** E2-A/B/C are research and shadow-intelligence components. They are not a validated trading strategy or authorization for model training, signal generation, order execution or live trading. Feature count, software tests, statistical diagnostics and historical results do not prove profitability.
 
