@@ -1,9 +1,68 @@
 # Theory, Indicators & Research Methods — Source Traceability
 
 **Reviewed against:** `feature/quantum-brain-v2` source snapshot, 2026-12-17.  
+**Formula rendering:** GitHub-compatible display math (`$...$`) and inline math (`$...# Theory, Indicators & Research Methods — Source Traceability
+
+).  
 **Purpose:** Explain the concepts used by the repository, their mathematics, origin/attribution where supportable, why they are useful, and the boundary between implementation and interpretation.
 
 > **Evidence rule:** A familiar name in trading literature does not make a project implementation academically validated. This catalogue distinguishes (1) established mathematical/statistical methods, (2) published research methods, (3) conventional technical indicators, and (4) project-defined heuristics. “Implemented” means the cited source contains the calculation; it does not mean the feature has predictive value or is approved for live trading.
+
+## Table of contents
+
+- [Notation and variable conventions](#notation-and-variable-conventions)
+- [1. Exponential moving average (EMA)](#1-exponential-moving-average-ema)
+- [2. EMA distance, slope and trend-stack heuristic](#2-ema-distance-slope-and-trend-stack-heuristic)
+- [3. Average True Range (ATR) and True Range](#3-average-true-range-atr-and-true-range)
+- [4. Kaufman-style Efficiency Ratio (ER)](#4-kaufman-style-efficiency-ratio-er)
+- [5. RSI (Relative Strength Index)](#5-rsi-relative-strength-index)
+- [6. MACD](#6-macd)
+- [7. Rate of Change (ROC) and momentum](#7-rate-of-change-roc-and-momentum)
+- [8. Candle geometry and named candle patterns](#8-candle-geometry-and-named-candle-patterns)
+- [9. Adaptive causal swing structure](#9-adaptive-causal-swing-structure)
+- [10. Equal-high / equal-low liquidity heuristic](#10-equal-high-equal-low-liquidity-heuristic)
+- [11. Pearson correlation and Spearman rank correlation (Information Coefficient)](#11-pearson-correlation-and-spearman-rank-correlation-information-coefficient)
+- [12. Sharpe ratio and return moments](#12-sharpe-ratio-and-return-moments)
+- [13. Probabilistic Sharpe Ratio (PSR) and Deflated Sharpe Ratio (DSR)](#13-probabilistic-sharpe-ratio-psr-and-deflated-sharpe-ratio-dsr)
+- [14. Combinatorially Symmetric Cross-Validation (CSCV) and Probability of Backtest Overfitting (PBO)](#14-combinatorially-symmetric-cross-validation-cscv-and-probability-of-backtest-overfitting-pbo)
+- [15. Purging, embargo and causal validation intervals](#15-purging-embargo-and-causal-validation-intervals)
+- [16. Causal multi-timeframe alignment and availability](#16-causal-multi-timeframe-alignment-and-availability)
+- [17. BOS (Break of Structure)](#17-bos-break-of-structure)
+- [18. Displacement and impulse score](#18-displacement-and-impulse-score)
+- [19. Fair Value Gap (FVG)](#19-fair-value-gap-fvg)
+- [20. Liquidity pools and equal highs/lows](#20-liquidity-pools-and-equal-highslows)
+- [21. Sweep confirmation validator](#21-sweep-confirmation-validator)
+- [22. Institutional-style supply/demand zones](#22-institutional-style-supplydemand-zones)
+- [23. Market-regime metadata](#23-market-regime-metadata)
+- [24. FVG quality score](#24-fvg-quality-score)
+- [25. RiskEngine: monetary risk and position sizing](#25-riskengine-monetary-risk-and-position-sizing)
+- [26. Broker-aware execution-cost research](#26-broker-aware-execution-cost-research)
+- [27. Attribution and terminology rules](#27-attribution-and-terminology-rules)
+- [28. Implementation status is not trading authorization](#28-implementation-status-is-not-trading-authorization)
+- [29. Selected references and attribution](#29-selected-references-and-attribution)
+
+## Notation and variable conventions
+
+| Symbol | Meaning | Unit / convention |
+|---|---|---|
+| $t$ | Current observation/bar index | Discrete bar index |
+| $N$ | Lookback or smoothing period | Number of bars/observations |
+| $C_t$ | Close price at bar $t$ | Instrument price units |
+| $O_t, H_t, L_t$ | Open, high and low at bar $t$ | Instrument price units |
+| $\Delta C_t$ | Close-to-close price change | Instrument price units |
+| $TR_t$ | True Range at bar $t$ | Instrument price units |
+| $ATR_t$ | Average True Range | Instrument price units |
+| $EMA_{N,t}$ | N-period exponential moving average | Instrument price units |
+| $r_t$ | Return observation | Decimal return unless explicitly stated |
+| $T$ | Number of return observations | Count |
+| $\bar r$ | Sample mean return | Same unit as $r_t$ |
+| $s_r$ | Sample standard deviation of returns | Same unit as $r_t$ |
+| $\Phi$ | Standard normal cumulative distribution function | Probability mapping |
+| $\gamma_3$ | Return skewness | Dimensionless |
+| $\kappa$ | Raw kurtosis | Dimensionless |
+| $SR^*$ | Benchmark Sharpe ratio | Same per-period convention as $SR$ |
+
+A subscript identifies the bar/observation; a superscript such as SMA or Wilder identifies the smoothing convention. Unless a section says otherwise, price differences are in instrument price units, ratios are dimensionless, and return series use a consistent sampling interval.
 
 ## 1. Exponential moving average (EMA)
 
@@ -12,10 +71,10 @@
 
 Recursive form:
 
-$
+$$
 EMA_t=\alpha C_t+(1-\alpha)EMA_{t-1},qquad
 \alpha=\frac{2}{N+1}
-$
+$$
 
 where (C_t) is the current close and (N) is the span/period. The initial seed depends on the library's initialization behavior; PulseViper uses pandas `ewm(span=N, adjust=False)`.
 
@@ -30,16 +89,16 @@ where (C_t) is the current close and (N) is the span/period. The initial seed de
 
 Raw distance and slope:
 
-$
+$$
 Distance_{N,t}=C_t-EMA_{N,t},qquad
 Slope_{N,t}=EMA_{N,t}-EMA_{N,t-1}
-$
+$$
 
 The legacy trend direction is +1 when EMA20 > EMA50 > EMA200, -1 for the reverse ordering, and 0 otherwise. Its trend-strength field is:
 
-$
+$$
 Strength_t=|EMA20_t-EMA50_t|+|EMA50_t-EMA200_t|
-$
+$$
 
 **Why used:** Encodes relative trend alignment and separation as machine-readable features.  
 **Limitations:** The strength value is in price units and is not normalized by volatility. A stacked EMA state is a heuristic classification, not a statistically proven trend regime or a trading instruction.
@@ -51,21 +110,21 @@ $
 
 True Range:
 
-$
+$$
 TR_t=\max(H_t-L_t, |H_t-C_{t-1}|, |L_t-C_{t-1}|)
-$
+$$
 
 A simple rolling ATR is:
 
-$
+$$
 ATR^{SMA}_{N,t}=rac{1}{N}\sum_{i=0}^{N-1}TR_{t-i}
-$
+$$
 
 Wilder's smoothed ATR uses a recursive smoothing update after initialization:
 
-$
+$$
 ATR^{Wilder}_t=rac{(N-1)ATR^{Wilder}_{t-1}+TR_t}{N}
-$
+$$
 
 **Important implementation distinction:** `02_AI/Features/volatility_features.py` uses a rolling simple mean for ATR14; `02_AI/Core/market_structure.py` also uses a rolling mean (with `min_periods=1`). Do not label those calculations “Wilder-smoothed ATR” without qualification.  
 **Why used:** Scales range/volatility, swing reversals and normalized price movement.  
@@ -76,9 +135,9 @@ $
 **Category:** Established technical-analysis indicator associated with Perry J. Kaufman's Adaptive Moving Average (KAMA).  
 **Project status:** A Kaufman-style trailing path-efficiency calculation is implemented in `02_AI/Core/market_regime.py`.
 
-$
+$$
 ER_t=\frac{|C_t-C_{t-N}|}{\sum_{i=0}^{N-1}|C_{t-i}-C_{t-i-1}|}
-$
+$$
 
 The numerator is net displacement; the denominator is total path length. If the denominator is zero, implementation-specific missing/zero handling applies.
 
@@ -92,14 +151,14 @@ The numerator is net displacement; the denominator is total path length. If the 
 
 For price changes (\Delta C_t=C_t-C_{t-1}):
 
-$
+$$
 Gain_t=\max(\Delta C_t,0),qquad Loss_t=\max(-\Delta C_t,0)
-$
+$$
 
-$
+$$
 RS_t=rac{AvgGain_t}{AvgLoss_t},qquad
 RSI_t=100-rac{100}{1+RS_t}
-$
+$$
 
 The recursive averaging coefficient (1/N) is Wilder-style. The code uses `ewm(alpha=1/N, min_periods=N, adjust=False)` rather than explicitly seeding the Wilder averages with the first N-period simple mean. It also replaces a zero average-loss denominator with missing, so a perfectly one-sided rising window can yield NaN rather than the platform-specific 100 value. Treat this as Wilder-coefficient smoothing, not guaranteed bit-for-bit Wilder/platform RSI parity.
 
@@ -111,12 +170,12 @@ The recursive averaging coefficient (1/N) is Wilder-style. The code uses `ewm(al
 **Category:** Conventional trend/momentum indicator commonly attributed to Gerald Appel.  
 **Project status:** Implemented in `02_AI/Features/momentum_features.py` with conventional 12/26/9 periods.
 
-$
+$$
 MACD_t=EMA_{12,t}-EMA_{26,t}
-$
-$
+$$
+$$
 Signal_t=EMA_9(MACD_t),qquad Histogram_t=MACD_t-Signal_t
-$
+$$
 
 **Why used:** Encodes the relationship between faster and slower smoothed price movement and its signal-line difference.  
 **Limitations:** Lagging and parameter-dependent; crossovers can whipsaw in ranges. It is a feature, not proof of edge.
@@ -125,9 +184,9 @@ $
 
 For lag (N):
 
-$
+$$
 ROC_{N,t}=rac{C_t-C_{t-N}}{C_{t-N}}	imes100
-$
+$$
 
 A raw momentum difference may instead be (M_{N,t}=C_t-C_{t-N}). These are not interchangeable: ROC is relative/percentage-scaled, while raw momentum is in price units.
 
@@ -142,17 +201,17 @@ A raw momentum difference may instead be (M_{N,t}=C_t-C_{t-N}). These are not in
 
 For open (O), high (H), low (L), close (C):
 
-$
+$$
 Body=|C-O|,\quad Range=H-L
-$
-$
+$$
+$$
 UpperWick=H-\max(O,C),\quad LowerWick=\min(O,C)-L
-$
-$
+$$
+$$
 BodyRatio=rac{Body}{Range},\quad
 UpperWickRatio=\frac{UpperWick}{Range},\quad
 LowerWickRatio=rac{LowerWick}{Range}
-$
+$$
 
 Zero-range bars are represented as missing ratios rather than dividing by zero. The source defines doji as body ratio < 0.10, marubozu > 0.90, and pinbar when either wick ratio > 0.60. It also defines bullish/bearish engulfing, inside/outside bars, and range expansion/compression relative to a 20-bar average.
 
@@ -168,13 +227,13 @@ The module computes True Range and a rolling ATR reference. A candidate extreme 
 
 Conceptually:
 
-$
+$$
 ReversalThreshold_t=k_{rev}	imes ATR_{reference,t}
-$
+$$
 
-$
+$$
 ExcursionATR=rac{|P_{extreme}-P_{prior swing}|}{ATR_{reference}}
-$
+$$
 
 The implementation uses the greater of candidate ATR and current ATR as its ATR reference to avoid a sharp ATR collapse on the confirmation bar making reversal artificially easy. Exact event placement is on the confirmation row; the actual extreme's origin index/time/price is stored separately.
 
@@ -200,10 +259,10 @@ A tolerance may be expressed as a price distance or normalized by volatility, de
 
 Pearson correlation:
 
-$
+$$
 r_{xy}=\frac{\sum_i(x_i-\bar{x})(y_i-\bar{y})}
 {\sqrt{\sum_i(x_i-\bar{x})^2\sum_i(y_i-\bar{y})^2}}
-$
+$$
 
 Spearman's rank correlation is Pearson correlation applied to ranked observations; the project uses average ranks for ties.
 
@@ -215,9 +274,9 @@ Spearman's rank correlation is Pearson correlation applied to ranked observation
 **Category:** Portfolio-performance statistic; the classic Sharpe ratio is associated with William F. Sharpe's 1966 work on mutual fund performance.  
 **Project status:** Implemented in `02_AI/MarketIntelligence/sharpe_research_statistics.py`.
 
-$
+$$
 SR=rac{ar r}{s_r}
-$
+$$
 
 The source uses sample standard deviation ((ddof=1)) and does not automatically annualize. It calculates empirical skewness and raw kurtosis for the PSR calculation.
 
@@ -232,12 +291,12 @@ The source uses sample standard deviation ((ddof=1)) and does not automatically 
 
 The source's PSR form is:
 
-$
+$$
 PSR=\Phi\left(
 rac{(SR-SR^*)\sqrt{T-1}}
 {\sqrt{1-\gamma_3 SR+rac{\kappa-1}{4}SR^2}}
 ight)
-$
+$$
 
 where (SR^*) is the benchmark Sharpe, (T) sample count, (gamma_3) skewness, and (kappa) raw kurtosis. DSR evaluates PSR against an expected-maximum Sharpe benchmark reflecting the effective number of trials and dispersion of trial Sharpes. The implementation has special handling for one and two trials and uses the cited approximation for larger trial counts.
 
@@ -254,14 +313,14 @@ CSCV partitions the common return history into an even number of blocks, evaluat
 
 For candidate rank (r) among (N) candidates, the implementation uses:
 
-$
+$$
 \omega=\frac{r}{N+1},\qquad
 logit=\ln\left(\frac{\omega}{1-\omega}\right)
-$
+$$
 
-$
+$$
 PBO=\frac{\#\{splits:logit\le0\}}{\#splits}
-$
+$$
 
 **Why used:** Estimates how often an in-sample-selected winner ranks poorly on complementary data under the declared candidate universe.  
 **Limitations:** It is not a replacement for chronological walk-forward evaluation, untouched holdouts or prospective validation. Results depend on the complete candidate universe, common aligned periods, metric choice and data assumptions. The source also provides a distinct purged validation planner; do not describe that planner as the same operation as CSCV.
@@ -305,17 +364,17 @@ A conceptual bullish break is (C_t > H_{known}+b\cdot ATR_t); bearish is (C_t < 
 
 The module computes a rolling-mean True Range ATR (period 14 by default), candle body ratio and range-to-ATR expansion:
 
-$
+$$
 BodyRatio_t=\frac{|C_t-O_t|}{H_t-L_t},\qquad
 Expansion_t=\frac{H_t-L_t}{ATR_t}
-$
+$$
 
 A displacement flag is set when (BodyRatio_t\ge0.70) and (Expansion_t\ge1.50) under the default configuration. The score is:
 
-$
+$$
 Score_t=50\cdot BodyRatio_t+
 50\cdot\min\left(1,\frac{Expansion_t}{1.50}\right)
-$
+$$
 
 clipped to [0,100]. `institutional_move` is +1 for bullish displacement, -1 for bearish displacement, otherwise 0.
 
@@ -392,9 +451,9 @@ Default configuration includes minimum body ratio 0.25, minimum displacement sco
 
 Default component weights are displacement 25, BOS 25, liquidity 20, mitigation 15 and structure 15. Each component is scaled from 0 to 100, then the weighted sum is:
 
-$
+$$
 Q=0.25D+0.25B+0.20L+0.15M+0.15S
-$
+$$
 
 where D, B, L, M and S are the respective component scores. The result is clipped to [0,100]. Grades are A at 80+, B at 65–under 80, C at 50–under 65, D above 0–under 50, and NONE at 0. The code derives component scores from available event columns and produces a weighted quality score/grade and confluence count.
 
@@ -408,15 +467,15 @@ where D, B, L, M and S are the respective component scores. The result is clippe
 
 Percentage risk amount:
 
-$
+$$
 RiskAmount=Balance\times\frac{RiskPercent}{100}
-$
+$$
 
 Position-size formula:
 
-$
+$$
 PositionSize_{raw}=\frac{RiskAmount}{|Entry-SL|\times ValuePerPriceUnit}
-$
+$$
 
 The result is rounded down to the configured volume step (default 0.01), then bounded by minimum/maximum size. Defaults include 1% requested risk (clamped 0.1%–2%), $3 minimum balance, fixed $1 risk for balances from $3 through $100, 0.01 minimum size, 100 maximum size, minimum reward/risk 1.5 and maximum spread 300 points.
 
@@ -432,10 +491,10 @@ The result is rounded down to the configured volume step (default 0.01), then bo
 
 The adaptive calculator requires an explicit broker/server/symbol/account-currency/profit-currency/contract-size/tick/volume specification and supports only the declared linear calculation mode. It validates min/max/step volume. The cost scenario requires commission per lot round trip, entry/exit slippage and signed buy/sell swap inputs; missing costs raise an error rather than being treated as zero. Bid/ask quotes are used directly:
 
-$
+$$
 Gross_{BUY}=Bid_{exit}-Ask_{entry},\
 Gross_{SELL}=Bid_{entry}-Ask_{exit}
-$
+$$
 
 Commission is round-trip commission-per-lot × lots; slippage cost is (entry + exit adverse price movement) × contract size × lots × FX conversion. Spread is already embedded in executable-side bid/ask returns and must not be deducted a second time.
 
@@ -455,7 +514,7 @@ Use the following attribution discipline:
 - Treat equal highs/lows, liquidity pools, sweep labels, candle patterns and EMA-stack classifications as operational conventions/heuristics unless a specific peer-reviewed definition is being implemented and cited.
 - Do not describe any heuristic as “institutional order flow” unless the system actually observes order-book/transaction data capable of supporting that claim.
 
-## 18. Implementation status is not trading authorization
+## 28. Implementation status is not trading authorization
 
 The presence of a calculation in source code establishes only that a calculation exists. It does not establish:
 - a profitable or statistically significant edge;
