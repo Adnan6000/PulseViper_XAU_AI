@@ -3,7 +3,6 @@
 **Reviewed against:** `feature/quantum-brain-v2` source snapshot, 2026-12-17.  
 **Formula rendering:** GitHub-compatible display math uses `$$` on separate lines; inline math uses `$...$`.
 
-).  
 **Purpose:** Explain the concepts used by the repository, their mathematics, origin/attribution where supportable, why they are useful, and the boundary between implementation and interpretation.
 
 > **Evidence rule:** A familiar name in trading literature does not make a project implementation academically validated. This catalogue distinguishes (1) established mathematical/statistical methods, (2) published research methods, (3) conventional technical indicators, and (4) project-defined heuristics. “Implemented” means the cited source contains the calculation; it does not mean the feature has predictive value or is approved for live trading.

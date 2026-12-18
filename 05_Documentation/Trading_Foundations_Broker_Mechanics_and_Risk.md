@@ -1,7 +1,7 @@
 # Trading Foundations, Broker Mechanics & Risk Mathematics
 
 **Documentation scope:** General trading education and operational reference.  
-**Last reviewed:** 2026-12-18
+**Last reviewed:** 2026-12-18  
 **Applicability:** Forex/CFD trading concepts, with XAUUSD examples. Exact contract specifications, trading conditions and legal protections are broker-, entity-, account- and instrument-specific.
 
 > **Important boundary:** This document explains market mechanics; it is not a broker endorsement, a trading signal, legal advice or a promise of profitability. PulseViper's research components must not be assumed to implement every formula described here. Implementation status is explicitly separated from educational coverage.
