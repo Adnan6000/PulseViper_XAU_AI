@@ -1,5 +1,8 @@
 # PulseViper XAU AI — System Architecture
 
+> **Current architecture overlay — 2026-12-17:** The earlier architecture descriptions remain useful for the V3–V10.2 and portable 331/C04/R03 lineages. The active E2 lane is documented in [Multi-Timeframe Intelligence](Multi_Timeframe_Intelligence.md). E2-A aligns M1/M5/M15/H1/H4 histories by completed-bar and availability timestamps; E2-B generates 140 ordered base features (28 per timeframe); E2-C adds 80 deterministic relationships for a provisional 220-feature representation. E2 does not replace the separate 331-feature portable contract and does not authorize training, signals or live execution. See [Current Development Status](Current_Development_Status.md), [Research Methodology and Equations](Research_Methodology_and_Equations.md), [Theory and Research Reference](Theory_and_Research_Reference.md), and [Trading Foundations, Broker Mechanics and Risk](Trading_Foundations_Broker_Mechanics_and_Risk.md). E2-C remains the latest source-code milestone; branch HEAD later advanced through documentation-only commits.
+
+
 ## 1. Purpose of This Document
 
 This document explains how PulseViper XAU AI is structured from raw market data to machine-learning research, risk management, shadow operation, and eventual execution.
@@ -51,7 +54,9 @@ These layers should not be mixed casually.
 
 ---
 
-## 1.1 Current Live-Deployment Objective
+## 1.1 Live-Deployment Objective and historical R03 status context
+
+The R03 capture status described below is a historical snapshot from the earlier R03 lane. For the current source-development state and active E2 milestone, use [Current Development Status](Current_Development_Status.md). Do not treat this older R03 paragraph as evidence that the E2 lane is live-ready or that the R03 lane has advanced.
 
 PulseViper is architected for eventual **controlled real-money live XAUUSD trading**. Research, protected holdouts, shadow operation, broker calibration, demo validation, forward evidence, and operational safety are gates in the path to live deployment—not the final purpose of the system.
 
@@ -2207,3 +2212,7 @@ execution_authorized = false
 performance_evaluated = false
 pnl_evaluated = false
 ```
+
+## Related theory and trading references
+
+Use [Theory and Research Reference](Theory_and_Research_Reference.md) for source-mapped indicator/research formulas and [Trading Foundations, Broker Mechanics and Risk](Trading_Foundations_Broker_Mechanics_and_Risk.md) for broker/cost/risk concepts. These references explain concepts; they do not imply that every described component is implemented or authorized in the runtime.

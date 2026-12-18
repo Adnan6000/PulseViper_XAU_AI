@@ -1,5 +1,10 @@
 # PulseViper XAU AI — Developer & Student Guide
 
+> **Current source snapshot — 2026-12-17:** E2-A/B/C are committed; E2-D remains the next read-only review. E2-C (`84a12d9`) is the latest application-source commit; branch HEAD later advanced through documentation-only commits. The separate portable 331-feature/C04/R03 lineage remains distinct. See [Current Development Status](Current_Development_Status.md) and [Documentation Audit](Documentation_Audit_2026-12-17.md).
+
+> **Current onboarding note — 2026-12-10:** Start with the current status and current handover before following older V3–V10.2 / C04 / R03 examples. The active branch snapshot is `feature/quantum-brain-v2` at `84a12d932515c18a4574edcf22710ef11d2ee253`. E2-A/B/C are committed; E2-D is the next read-only feature-quality and causal-governance review. The 331-feature portable contract is separate from E2's 140 base / 220 fused representation. No E2 training or live trading is authorized. See [Current Development Status](Current_Development_Status.md), [Multi-Timeframe Intelligence](Multi_Timeframe_Intelligence.md), and [current developer handover](../docs/QUANTUM_BRAIN_CURRENT_HANDOVER.md).
+
+
 ## Purpose
 
 This is the main technical onboarding guide for developers, students, researchers, and maintainers working on PulseViper XAU AI.
@@ -2127,3 +2132,7 @@ The active forward outcome framework enforces prospective anchoring before matur
      Capture Anchor FIRST -> Durably Append Anchor -> Verify Anchor Integrity -> Append Observation SECOND -> Verify Observation Integrity.
    - If observation append fails after anchor append succeeds, the anchor remains an orphan prospective anchor (never delete or truncate).
 <!-- GATE-15D-DEVELOPER-GUIDE:END -->
+
+## Trading foundations and theory references
+
+New developers should read [Trading Foundations, Broker Mechanics and Risk](Trading_Foundations_Broker_Mechanics_and_Risk.md) for broker, spread, pip/tick, costs and risk-sizing fundamentals, then [Theory and Research Reference](Theory_and_Research_Reference.md) for formulas and source traceability. Treat implementation status and authorization as separate questions; follow `Trading_Rules.md` for the current operational boundary.
