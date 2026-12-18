@@ -1,5 +1,10 @@
 # PulseViper XAU AI — Documentation Maintenance Guide
 
+> **Audit standard — 2026-12-17:** The current source authority, research lineage, broker-cost implementation boundary, theory traceability and immutable historical records are summarized in [Documentation Audit](Documentation_Audit_2026-12-17.md). Keep historical handovers, frozen protocols, manifests and evidence immutable; update maintained status documents and cross-links instead.
+
+> **Current authority update — 2026-12-10:** For active E2 work, use `Current_Development_Status.md`, `Multi_Timeframe_Intelligence.md`, `Research_Methodology_and_Equations.md`, and `docs/QUANTUM_BRAIN_CURRENT_HANDOVER.md`. Preserve the separate 331-feature/C04/R03 scientific authority and all frozen manifests, protocols, evidence, ledgers and verdicts. Never merge the 140/220 E2 representation into the 331-feature contract. E2 counts are provisional engineering definitions, not predictive validation. Historical handovers are append-only context; do not rewrite them to imply later phases were complete when they were authored.
+
+
 ## 1. Purpose
 
 This guide defines how PulseViper documentation should be maintained.
@@ -1338,3 +1343,14 @@ A Windows warning that LF will later be checked out as CRLF is expected when
 `core.autocrlf=true`; it is not by itself a reason to renormalize the
 repository.
 <!-- REPOSITORY-EOL-GOVERNANCE:END -->
+
+## 24. Trading and theory reference maintenance
+
+
+
+The repository now separates two kinds of reference material:
+
+- `Trading_Foundations_Broker_Mechanics_and_Risk.md`: general broker mechanics, trading-cost and risk mathematics. Broker facts must be verified against the exact legal entity, account and symbol; do not present examples as live broker quotes or recommendations.
+- `Theory_and_Research_Reference.md`: formulas, attribution, source locations, rationale and limitations for indicators and research methods. Distinguish published statistical methods from project heuristics.
+
+For every formula or named theory, document the variables/units, implementation path, assumptions, reason for use, limitations and status. Use `Implemented`, `Research-only`, `Documented concept`, `Planned` or `Not verified` accurately. Never infer implementation from documentation alone. The root README should link both references, and `Trading_Rules.md` should point readers to the educational broker/risk guide without weakening its operational authorization boundary.

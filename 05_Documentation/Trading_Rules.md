@@ -1,5 +1,10 @@
 # PulseViper XAU AI — Trading, Risk & Execution Rules
 
+> **Implementation boundary — 2026-12-17:** The legacy calculation-only RiskEngine and newer broker-bound cost research modules are separate. The former uses a caller-supplied value-per-price-unit and does not include all broker costs; the latter performs research accounting and does not route orders. See [Trading Foundations, Broker Mechanics and Risk](Trading_Foundations_Broker_Mechanics_and_Risk.md) and [Theory and Research Reference](Theory_and_Research_Reference.md).
+
+> **Current operational authority — 2026-12-10:** E2-A/B/C are research and shadow-intelligence components only. They do not authorize a trade signal, position sizing, order routing, model training/promotion or live execution. A feature, statistical metric, software test or historical backtest cannot bypass independent model, data, broker, risk, shadow and execution gates. Preserve frozen C04/R03 and holdout controls. Future trading authorization requires a separate evidence-backed promotion decision; it is not implied by this roadmap.
+
+
 ## 1. Purpose
 
 This document explains the trading safety architecture of PulseViper XAU AI.
@@ -1586,3 +1591,9 @@ evidence
 remain individually understandable and collectively safe.
 
 A valid trading decision is therefore the result of the complete authorized system—not a single classifier output.
+
+## Related educational reference
+
+The separate [Trading Foundations, Broker Mechanics and Risk](Trading_Foundations_Broker_Mechanics_and_Risk.md) guide explains broker execution models, bid/ask, spread/pip/tick conversions, commission, swap, slippage, position-sizing mathematics, leverage/margin and broker selection criteria for scalping, intraday and swing approaches. It is educational context only. It does not activate or implement the protected RiskEngine, broker-aware sizing, order routing or execution. Exact runtime rules remain controlled by source/configuration and authorization gates.
+
+For indicator/research equations and researcher attribution, see [Theory and Research Reference](Theory_and_Research_Reference.md) and [Research Methodology and Equations](Research_Methodology_and_Equations.md).
